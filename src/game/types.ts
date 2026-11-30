@@ -321,7 +321,7 @@ export interface GameEvent {
 export interface SaveRepository {
   read(): string | null;
   write(value: string): void;
-  clear(): void;
+  clear(finalShop?: GameState): void;
   durability?(): boolean | null;
   whenSettled?(): Promise<boolean>;
   onSettled?(listener: () => void): void;

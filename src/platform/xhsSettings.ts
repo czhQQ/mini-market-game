@@ -14,7 +14,7 @@ export function mountSettingsExtras(
     note.textContent =
       save.durability() === false
         ? '暂时无法保存进度。请保持本页打开，稍后再试。'
-        : '经营进度自动保存到当前设备。重新开店会保留本机最高接待纪录。';
+        : '经营进度自动保存到当前设备。重新开店会保留本机最高营业总收入。';
   if (save.status === 'unavailable') {
     // An unreadable native slot may still contain progress. Restart only this session.
     const button = dialog.querySelector<HTMLButtonElement>('#reset-button');

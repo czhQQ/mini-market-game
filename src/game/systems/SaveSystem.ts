@@ -583,9 +583,9 @@ export class SaveSystem {
     }
   }
 
-  reset(): boolean {
+  reset(finalShop?: GameState): boolean {
     try {
-      this.repository.clear();
+      this.repository.clear(finalShop);
       this.protectOriginal = false;
       this.status = 'reset';
       this.lastError = null;

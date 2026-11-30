@@ -1,4 +1,4 @@
-import type { SaveRepository } from '../game/types';
+import type { GameState, SaveRepository } from '../game/types';
 
 export interface NativeStorage {
   getStorage(options: { key: string }): Promise<{ data: string | null }>;
@@ -6,15 +6,30 @@ export interface NativeStorage {
 }
 
 const key = 'mini-market-manager.shop.v1';
+type Shop = Record<string, unknown> & { totalEarned?: number };
 interface StoredShop {
-  schema: 1;
-  shop: Record<string, unknown> | null;
-  bestOrders: number;
+  schema?: unknown;
+  shop?: unknown;
+  bestOrders?: unknown;
+  bestRevenue?: unknown;
+}
+
+function isAmount(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+}
+
+function isShop(value: unknown): value is Shop {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const shop = value as Shop;
+  return (
+    (shop.version === 1 || shop.version === 2) &&
+    (shop.totalEarned === undefined || isAmount(shop.totalEarned))
+  );
 }
 
 /** Keep the high score and shop atomic, even when the player starts over. */
 export class NativeMarketRepository implements SaveRepository {
-  bestOrders = 0;
+  bestRevenue = 0;
   private shop: string | null = null;
   private readable = false;
   private failed = false;
@@ -25,26 +40,26 @@ export class NativeMarketRepository implements SaveRepository {
   constructor(private readonly storage?: NativeStorage) {}
 
   async load(): Promise<void> {
-    if (!this.storage) return;
+    if (!this.storage || this.readable) return;
     try {
       const { data } = await this.storage.getStorage({ key });
+      if (this.readable) return; // Another read finished while this request was in flight.
       if (data !== null && data !== '') {
-        const stored = JSON.parse(data) as StoredShop;
-        if (
-          !stored ||
-          stored.schema !== 1 ||
-          !Number.isSafeInteger(stored.bestOrders) ||
-          stored.bestOrders < 0 ||
-          (stored.shop !== null &&
-            (!stored.shop || typeof stored.shop !== 'object' || Array.isArray(stored.shop)))
-        )
-          return;
+        const stored = JSON.parse(data) as StoredShop | null;
+        if (!stored || (stored.shop !== null && !isShop(stored.shop))) return;
+        let previousBest = 0;
+        if (stored.schema === 1) {
+          if (!isAmount(stored.bestOrders)) return;
+        } else if (stored.schema === 2 && isAmount(stored.bestRevenue)) {
+          previousBest = stored.bestRevenue;
+        } else return;
+        // Legacy saves kept only an order-count record. Recover income from the surviving shop.
+        this.bestRevenue = Math.max(previousBest, stored.shop?.totalEarned ?? 0);
         this.shop = stored.shop === null ? null : JSON.stringify(stored.shop);
-        this.bestOrders = stored.bestOrders;
       }
       this.readable = true;
     } catch {
-      // A failed read may hide a real market. Disallow writes throughout this session.
+      // A failed read may hide a real market. Writes stay locked until a read succeeds.
     }
   }
 
@@ -55,19 +70,19 @@ export class NativeMarketRepository implements SaveRepository {
 
   write(value: string): void {
     const shop = JSON.parse(value);
-    this.queue(shop, value);
+    if (!isShop(shop)) throw new Error('无法保存无效的店铺数据。');
+    this.queue(shop, value, shop.totalEarned);
   }
 
-  clear(): void {
-    this.queue(null, null);
+  clear(finalShop?: Pick<GameState, 'totalEarned'>): void {
+    this.queue(null, null, finalShop?.totalEarned);
   }
 
-  private queue(shop: StoredShop['shop'], serialized: string | null): void {
+  private queue(shop: Shop | null, serialized: string | null, revenue?: number): void {
     if (!this.storage || !this.readable) throw new Error('小红书存档暂不可用。');
-    const orders = Number(shop?.totalServed);
-    this.bestOrders = Math.max(this.bestOrders, Number.isSafeInteger(orders) ? orders : 0);
+    if (isAmount(revenue)) this.bestRevenue = Math.max(this.bestRevenue, revenue);
     this.shop = serialized;
-    this.pending = JSON.stringify({ schema: 1, shop, bestOrders: this.bestOrders });
+    this.pending = JSON.stringify({ schema: 2, shop, bestRevenue: this.bestRevenue });
     if (!this.writing) this.writing = this.drain();
   }
 

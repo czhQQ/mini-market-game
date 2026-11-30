@@ -1,5 +1,7 @@
+// Board 1 holds historical customer counts. Revenue has its own board and scale.
+const revenueBoard = 2;
 interface RankQuery {
-  board: 1;
+  board: typeof revenueBoard;
   period: 'all';
 }
 
@@ -14,20 +16,30 @@ type MyRank =
   | { status: 'OVER_LIMIT' | 'NO_SCORE' | 'NOT_PARTICIPATING'; rank: null; score: null };
 
 export interface NativeLeaderboard {
-  submitScore(options: { board: 1; score: number }): Promise<{ score: number }>;
+  submitScore(options: { board: typeof revenueBoard; score: number }): Promise<{ score: number }>;
   getRankList(options: RankQuery): Promise<{ data: RankEntry[] }>;
   getMyRank(options: RankQuery): Promise<MyRank>;
 }
 
+type MyRevenueRank =
+  { status: 'EXACT'; rank: number; revenue: number } | Exclude<MyRank, { status: 'EXACT' }>;
+type RevenueRow = { rank: number; revenue: number; nickname: string | null };
 type BoardView =
   | { kind: 'local' | 'error'; message: string }
-  | { kind: 'public'; rows: RankEntry[]; mine: MyRank; message: string };
+  | { kind: 'public'; rows: RevenueRow[]; mine: MyRevenueRank; message: string };
 
-const query: RankQuery = { board: 1, period: 'all' };
+const query: RankQuery = { board: revenueBoard, period: 'all' };
 const maxScore = 1_000_000;
+const dollarsPerScore = 10_000;
+const maxRevenue = maxScore * dollarsPerScore;
 const localOnly: BoardView = { kind: 'local', message: '当前无法使用公开榜。' };
-const validScore = (value: number) =>
-  Number.isSafeInteger(value) && value >= 0 && value <= maxScore;
+const money = (revenue: number) => `$${revenue.toLocaleString('en-US')}`;
+
+function revenueFromScore(score: number): number {
+  if (!Number.isFinite(score) || score < 0 || score > maxScore)
+    throw new Error('无效的营业收入回执');
+  return Math.round(score * dollarsPerScore);
+}
 const codeOf = (error: unknown) => (error as { errCode?: number } | null)?.errCode;
 const denied = (code?: number) => code === 1005 || code === 10003;
 
@@ -58,10 +70,10 @@ async function rankRequest<T>(request: () => Promise<T>, retryWhilePreparing = f
   }
 }
 
-function personalRank(value: MyRank): string {
+function personalRank(value: MyRevenueRank): string {
   switch (value.status) {
     case 'EXACT':
-      return `我的排名 · 第 ${value.rank} 名 · ${value.score.toLocaleString()} 位`;
+      return `我的排名 · 第 ${value.rank} 名 · ${money(value.revenue)}`;
     case 'OVER_LIMIT':
       return '我的排名 · 500 名以外';
     case 'NO_SCORE':
@@ -81,26 +93,24 @@ function line(tag: 'span' | 'p', className: string, text: string) {
 function render(panel: HTMLElement, board: BoardView, best: number) {
   panel.textContent = '';
   if (board.kind !== 'public') {
-    panel.append(
-      line('p', 'rank-status', `${board.message} 本机最高接待 ${best.toLocaleString()} 位。`),
-    );
+    panel.append(line('p', 'rank-status', `${board.message} 本机最高营业总收入 ${money(best)}。`));
     return;
   }
   panel.append(line('p', 'rank-personal', personalRank(board.mine)));
   if (board.message) panel.append(line('p', 'rank-status', board.message));
   if (!board.rows.length) {
-    panel.append(line('p', 'rank-status', '总榜暂时没有接待纪录。'));
+    panel.append(line('p', 'rank-status', '总榜暂时没有营业总收入纪录。'));
     return;
   }
   const list = document.createElement('ol');
   list.className = 'rank-list';
-  list.setAttribute('aria-label', '累计接待总榜前十名');
+  list.setAttribute('aria-label', '营业总收入排行榜前十名');
   for (const row of board.rows.slice(0, 10)) {
     const entry = document.createElement('li');
     entry.append(
       line('span', 'rank-number', String(row.rank)),
       line('span', 'rank-name', row.nickname?.trim() || '小店店长'),
-      line('span', 'rank-score', `${row.score.toLocaleString()} 位`),
+      line('span', 'rank-score', money(row.revenue)),
     );
     list.append(entry);
   }
@@ -111,7 +121,7 @@ export class MarketLeaderboard {
   private api?: NativeLeaderboard;
   private acknowledged = 0;
   private unconfirmed = 0;
-  private cache?: { until: number; score: number; view: BoardView };
+  private cache?: { until: number; revenue: number; view: BoardView };
   private pending?: Promise<BoardView>;
 
   constructor(tool: Partial<NativeLeaderboard> | undefined, version: number) {
@@ -127,7 +137,7 @@ export class MarketLeaderboard {
 
   async load(best: number): Promise<BoardView> {
     if (!this.api) return localOnly;
-    const score = Number.isSafeInteger(best) && best > 0 ? Math.min(best, maxScore) : 0;
+    const revenue = Number.isInteger(best) && best > 0 ? Math.min(best, maxRevenue) : 0;
     if (this.pending) {
       await this.pending;
       return this.load(best);
@@ -135,35 +145,38 @@ export class MarketLeaderboard {
     if (
       this.cache &&
       this.cache.until > Date.now() &&
-      (this.cache.score >= score || this.cache.view.kind === 'error')
+      (this.cache.revenue >= revenue || this.cache.view.kind === 'error')
     )
       return this.cache.view;
 
-    this.pending = this.refresh(this.api, score);
+    this.pending = this.refresh(this.api, revenue);
     try {
       const view = await this.pending;
-      this.cache = { until: Date.now() + 30_000, score, view };
+      this.cache = { until: Date.now() + 30_000, revenue, view };
       return view;
     } finally {
       this.pending = undefined;
     }
   }
 
-  private async refresh(api: NativeLeaderboard, score: number): Promise<BoardView> {
+  private async refresh(api: NativeLeaderboard, revenue: number): Promise<BoardView> {
     let message = '';
     try {
-      if (score > Math.max(this.acknowledged, this.unconfirmed)) {
+      if (revenue > Math.max(this.acknowledged, this.unconfirmed)) {
         try {
-          const result = await rankRequest(() => api.submitScore({ board: 1, score }));
-          if (!validScore(result?.score) || result.score < score) throw new Error('无效的成绩回执');
-          this.acknowledged = result.score;
+          const result = await rankRequest(() =>
+            api.submitScore({ board: revenueBoard, score: revenue / dollarsPerScore }),
+          );
+          const confirmedRevenue = revenueFromScore(result?.score);
+          if (confirmedRevenue < revenue) throw new Error('无效的成绩回执');
+          this.acknowledged = confirmedRevenue;
           this.unconfirmed = 0;
         } catch (error) {
           const code = codeOf(error);
           if (denied(code)) throw error;
           if (code === 2004 || code === undefined) {
             // Unknown write outcomes are reconciled by getMyRank instead of reuploading.
-            this.unconfirmed = score;
+            this.unconfirmed = revenue;
           } else if (code === 2009) {
             throw error;
           } else {
@@ -171,7 +184,7 @@ export class MarketLeaderboard {
           }
         }
       }
-      const [list, mine] = await Promise.all([
+      const [list, standing] = await Promise.all([
         rankRequest(() => api.getRankList(query), true),
         rankRequest(() => api.getMyRank(query), true),
       ]);
@@ -183,20 +196,23 @@ export class MarketLeaderboard {
             Number.isSafeInteger(row.rank) &&
             row.rank >= 1 &&
             row.rank <= 100 &&
-            validScore(row.score) &&
             (row.nickname == null || typeof row.nickname === 'string'),
         ) ||
-        !mine ||
-        !['EXACT', 'OVER_LIMIT', 'NO_SCORE', 'NOT_PARTICIPATING'].includes(mine.status) ||
-        (mine.status === 'EXACT' &&
-          (!Number.isSafeInteger(mine.rank) ||
-            mine.rank < 1 ||
-            mine.rank > 500 ||
-            !validScore(mine.score)))
+        !standing ||
+        !['EXACT', 'OVER_LIMIT', 'NO_SCORE', 'NOT_PARTICIPATING'].includes(standing.status) ||
+        (standing.status === 'EXACT' &&
+          (!Number.isSafeInteger(standing.rank) || standing.rank < 1 || standing.rank > 500))
       ) {
         throw new Error('无效的榜单回执');
       }
-      if (mine.status === 'EXACT') this.acknowledged = Math.max(this.acknowledged, mine.score);
+      const rows = list.data
+        .slice(0, 10)
+        .map(({ rank, score, nickname }) => ({ rank, revenue: revenueFromScore(score), nickname }));
+      const mine: MyRevenueRank =
+        standing.status === 'EXACT'
+          ? { status: 'EXACT', rank: standing.rank, revenue: revenueFromScore(standing.score) }
+          : standing;
+      if (mine.status === 'EXACT') this.acknowledged = Math.max(this.acknowledged, mine.revenue);
       if (this.unconfirmed > 0) {
         if (this.unconfirmed <= this.acknowledged) {
           this.unconfirmed = 0;
@@ -210,8 +226,8 @@ export class MarketLeaderboard {
           message = '公开榜尚未登记这次纪录，稍后再打开可重新同步。';
         }
       }
-      if (score === maxScore) message += '公开榜最多计入 100 万位顾客。';
-      return { kind: 'public', mine, rows: list.data.slice(0, 10), message };
+      if (revenue === maxRevenue) message += `公开榜的营业总收入上限为 ${money(maxRevenue)}。`;
+      return { kind: 'public', mine, rows, message };
     } catch (error) {
       const code = codeOf(error);
       if (denied(code)) {
@@ -228,18 +244,18 @@ export class MarketLeaderboard {
     }
   }
 
-  mount(button: HTMLButtonElement, panel: HTMLElement, bestOrders: () => number): void {
+  mount(button: HTMLButtonElement, panel: HTMLElement, bestRevenue: () => number): void {
     button.hidden = !this.api;
     panel.hidden = !!this.api;
     button.setAttribute('aria-expanded', 'false');
     if (!this.api) {
-      render(panel, localOnly, bestOrders());
+      render(panel, localOnly, bestRevenue());
       return;
     }
     const dialog = panel.closest('dialog');
     const syncLabel = button.textContent;
-    let offeredScore = bestOrders();
-    const collapsedLabel = () => (offeredScore > 0 ? syncLabel : '查看接待总榜');
+    let offeredRevenue = bestRevenue();
+    const collapsedLabel = () => (offeredRevenue > 0 ? syncLabel : '查看营业总收入榜');
     button.textContent = collapsedLabel();
     let generation = 0;
     button.addEventListener('click', async () => {
@@ -247,19 +263,19 @@ export class MarketLeaderboard {
       panel.hidden = !panel.hidden;
       button.setAttribute('aria-expanded', String(!panel.hidden));
       if (panel.hidden) {
-        offeredScore = bestOrders();
+        offeredRevenue = bestRevenue();
         button.textContent = collapsedLabel();
         panel.removeAttribute('aria-busy');
         return;
       }
       button.textContent = '收起排行榜';
-      panel.textContent = '正在读取接待总榜…';
+      panel.textContent = '正在读取营业总收入榜…';
       panel.setAttribute('aria-busy', 'true');
-      const view = await this.load(offeredScore);
+      const view = await this.load(offeredRevenue);
       if (request !== generation || !panel.isConnected || (dialog && !dialog.open)) return;
       button.hidden = view.kind === 'local';
       panel.removeAttribute('aria-busy');
-      render(panel, view, bestOrders());
+      render(panel, view, bestRevenue());
     });
   }
 }

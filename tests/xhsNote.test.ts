@@ -3,7 +3,7 @@ import { createMarketNoteAction, type MarketNoteOptions } from '../src/platform/
 
 const image = 'data:image/png;base64,iVBORw0KGgo=';
 const canvas = { toDataURL: () => image };
-const stats = { level: 2, orders: 14, revenue: 80, bestOrders: 20 };
+const stats = { level: 2, orders: 14, revenue: 1780, bestRevenue: 12500 };
 
 describe('Xiaohongshu market note', () => {
   it('waits for the player to open the composer and carries the ledger snapshot into the note', async () => {
@@ -17,8 +17,8 @@ describe('Xiaohongshu market note', () => {
     expect(note.title.length).toBeLessThanOrEqual(20);
     expect(note.content).toContain('2 级');
     expect(note.content).toContain('14 位顾客');
-    expect(note.content).toContain('$80');
-    expect(note.content).toContain('20 位');
+    expect(note.content).toContain('营业总收入 $1,780');
+    expect(note.content).toContain('本机最高营业总收入是 $12,500');
     expect(note.pageType).toBe('photo_publish');
     expect(note.mediaInfo.image_resources).toEqual([{ url: image }]);
   });

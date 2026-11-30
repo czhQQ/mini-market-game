@@ -209,7 +209,7 @@ async function openMarket(): Promise<void> {
         // Stop autosaves before queuing a native reset, including while its acknowledgment is pending.
         resetting = true;
         runtime.setPaused(true);
-        if (save.reset() && (await save.whenSettled())) {
+        if (save.reset(engine.state) && (await save.whenSettled())) {
           location.reload();
           return;
         }

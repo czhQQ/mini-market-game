@@ -13,7 +13,7 @@ export interface MarketNoteStats {
   level: number;
   orders: number;
   revenue: number;
-  bestOrders: number;
+  bestRevenue: number;
 }
 
 /** The image and text describe the same ledger snapshot, even if the shop keeps running. */
@@ -33,7 +33,7 @@ export function createMarketNoteAction(tool: MarketNoteTool | undefined, version
         title: '我的农场小超市经营手账',
         content:
           `我的店长等级是 ${stats.level} 级，小店累计接待 ${stats.orders.toLocaleString()} 位顾客，` +
-          `营业总收入 $${stats.revenue.toLocaleString()}。我的最高接待纪录是 ${stats.bestOrders.toLocaleString()} 位。`,
+          `营业总收入 $${stats.revenue.toLocaleString('zh-CN')}。本机最高营业总收入是 $${stats.bestRevenue.toLocaleString('zh-CN')}。`,
         ...(version >= 9430 ? { pageType: 'photo_publish' as const } : {}),
         mediaInfo: { image_resources: [{ url: image }] },
       });

@@ -112,7 +112,7 @@ function drawReport(canvas: HTMLCanvasElement, stats: MarketNoteStats): void {
     ['店长等级', String(stats.level)],
     ['累计接待', stats.orders.toLocaleString() + ' 位'],
     ['营业总收入', '$' + stats.revenue.toLocaleString()],
-    ['本机最高接待', stats.bestOrders.toLocaleString() + ' 位'],
+    ['本机最高营业总收入', '$' + stats.bestRevenue.toLocaleString()],
   ];
   rows.forEach(([label, value], i) => {
     const y = 180 + i * 76;
@@ -121,7 +121,7 @@ function drawReport(canvas: HTMLCanvasElement, stats: MarketNoteStats): void {
     ctx.fillText(label, 42, y);
     ctx.textAlign = 'right';
     ctx.font = 'bold 34px ' + family;
-    ctx.fillText(value, 618, y);
+    ctx.fillText(value, 618, y, 344);
     if (i < rows.length - 1) {
       ctx.fillStyle = '#dbdcc3';
       ctx.fillRect(42, y + 21, 576, 2);
@@ -184,18 +184,18 @@ export async function openPlatform(): Promise<MarketPlatform> {
               <button id="share-report" type="button" class="secondary-button">分享给好友</button>
             </div>
             <p id="report-feedback" role="status"></p>
-            <section class="report-ranking" aria-label="接待排行榜">
-              <h3>接待排行榜</h3>
-              <button id="rank-report" type="button" class="secondary-button" aria-controls="market-leaderboard">同步最高接待数并看榜</button>
+            <section class="report-ranking" aria-label="营业总收入榜">
+              <h3>营业总收入榜</h3>
+              <button id="rank-report" type="button" class="secondary-button" aria-controls="market-leaderboard">同步最高营业总收入并看榜</button>
               <div id="market-leaderboard" hidden></div>
             </section>`;
           const canvas = dialog.querySelector<HTMLCanvasElement>('canvas')!;
-          const bestOrders = () => Math.max(engine.state.totalServed, repo.bestOrders);
+          const bestRevenue = () => Math.max(engine.state.totalEarned, repo.bestRevenue);
           const stats: MarketNoteStats = {
             level: playerLevel(engine.state.xp),
             orders: engine.state.totalServed,
             revenue: engine.state.totalEarned,
-            bestOrders: bestOrders(),
+            bestRevenue: bestRevenue(),
           };
           drawReport(canvas, stats);
           dialog.querySelector('.icon-button')!.addEventListener('click', () => dialog.close());
@@ -238,7 +238,7 @@ export async function openPlatform(): Promise<MarketPlatform> {
           leaderboard.mount(
             dialog.querySelector<HTMLButtonElement>('#rank-report')!,
             dialog.querySelector<HTMLElement>('#market-leaderboard')!,
-            bestOrders,
+            bestRevenue,
           );
         },
       };
