@@ -516,6 +516,8 @@ export const arabic: Record<string, string> = {
     'تعذّر حفظ اختيار اللغة. لم يتغير متجرك.',
   Manage: 'الإدارة',
   'Manage market': 'إدارة المتجر',
+  'Manage market, rewards ready to claim': 'إدارة المتجر، مكافآت جاهزة للاستلام',
+  'Goals, rewards ready to claim': 'الأهداف، مكافآت جاهزة للاستلام',
   Basket: 'السلة',
   'Show basket contents': 'عرض محتويات السلة',
   'Open basket to see all products': 'افتح السلة لعرض جميع المنتجات',

@@ -99,6 +99,8 @@ export const sorani: Record<string, string> = {
     'زمانەکەت پاشەکەوت نەکرا. مارکێتەکەت وەک خۆی ماوەتەوە.',
   Manage: 'بەڕێوەبردن',
   'Manage market': 'بەڕێوەبردنی مارکێت',
+  'Manage market, rewards ready to claim': 'بەڕێوەبردنی مارکێت، پاداشت ئامادەی وەرگرتنە',
+  'Goals, rewards ready to claim': 'ئامانجەکان، پاداشت ئامادەی وەرگرتنە',
   Basket: 'سەبەتە',
   'Show basket contents': 'پیشاندانی ناوەڕۆکی سەبەتە',
   'Open basket to see all products': 'سەبەتەکە بکەرەوە بۆ بینینی هەموو بەرهەمەکان',
