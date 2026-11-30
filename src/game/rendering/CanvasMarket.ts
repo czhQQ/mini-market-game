@@ -1,4 +1,4 @@
-import { clampCameraZoom } from '../data/cameraConfig';
+import { clampCameraZoom, marketPixelRatio } from '../data/cameraConfig';
 import { CASH_POINTS, cashPointOpen } from '../data/cashPoints';
 import { GAME_CONFIG as G } from '../data/gameConfig';
 import { MACHINES } from '../data/machines';
@@ -51,7 +51,7 @@ export class CanvasMarket {
   resize(): void {
     this.width = Math.max(1, this.host.clientWidth);
     this.height = Math.max(1, this.host.clientHeight);
-    const ratio = Math.min(1.5, window.devicePixelRatio || 1);
+    const ratio = marketPixelRatio(this.width, this.height, window.devicePixelRatio);
     this.canvas.width = Math.round(this.width * ratio);
     this.canvas.height = Math.round(this.height * ratio);
     this.setZoom(this.zoom);

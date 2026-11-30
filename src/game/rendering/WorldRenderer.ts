@@ -22,7 +22,7 @@ import type { BufferGeometry, Material, Texture } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GAME_CONFIG } from '../data/gameConfig';
 import { REGULARS, SHOP_STYLES } from '../data/career';
-import { clampCameraZoom } from '../data/cameraConfig';
+import { clampCameraZoom, marketPixelRatio } from '../data/cameraConfig';
 import { PRODUCTS } from '../data/products';
 import { cartCapacity, checkoutDuration } from '../data/upgrades';
 import { STORE_WALLS } from '../data/worldLayout';
@@ -177,8 +177,6 @@ export class WorldRenderer {
   private lastState: GameState | null = null;
   private storeDoorOpen = 0;
   private lowPower = false;
-  private slowFrameMs = 0;
-  private resolutionCap = 1.25;
   private brand?: WorldLabel;
 
   constructor(private readonly host: HTMLElement) {
@@ -187,7 +185,6 @@ export class WorldRenderer {
       alpha: false,
       powerPreference: 'default',
     });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     this.renderer.outputColorSpace = SRGBColorSpace;
     this.renderer.shadowMap.enabled = false;
     this.renderer.domElement.setAttribute('aria-label', t('Three dimensional mini market game'));
@@ -320,17 +317,6 @@ export class WorldRenderer {
   resize(): void {
     this.width = Math.max(1, this.host.clientWidth);
     this.height = Math.max(1, this.host.clientHeight);
-    if (import.meta.env.MODE === 'xiaohongshu') {
-      const pixelBudget = Math.sqrt(1100000 / (this.width * this.height));
-      this.renderer.setPixelRatio(
-        Math.min(
-          window.devicePixelRatio || 1,
-          this.lowPower ? 1 : this.resolutionCap,
-          this.resolutionCap,
-          pixelBudget,
-        ),
-      );
-    }
     const aspect = this.width / this.height;
     // A close following view keeps the miniature world tactile on phone and desktop.
     const span = aspect < 0.8 ? 10.8 : aspect < 1.25 ? 11 : this.height < 460 ? 5 : 11.8;
@@ -341,7 +327,11 @@ export class WorldRenderer {
     this.camera.near = 0.1;
     this.camera.far = 100;
     this.camera.updateProjectionMatrix();
-    this.renderer.setSize(this.width, this.height, false);
+    const ratio =
+      import.meta.env.MODE === 'xiaohongshu'
+        ? marketPixelRatio(this.width, this.height, window.devicePixelRatio)
+        : Math.min(window.devicePixelRatio || 1, this.lowPower ? 1 : 1.5);
+    this.renderer.setDrawingBufferSize(this.width, this.height, ratio);
     this.renderer.domElement.style.width = '100%';
     this.renderer.domElement.style.height = '100%';
     this.displays.setCompactLabels(this.width < 620 || this.height < 460);
@@ -366,18 +356,8 @@ export class WorldRenderer {
 
   update(state: GameState, timeMs: number, deltaMs: number, trashProgress = 0): void {
     this.lastState = state;
-    if (import.meta.env.MODE === 'xiaohongshu' && this.resolutionCap > 0.75) {
-      this.slowFrameMs =
-        deltaMs > 48 ? this.slowFrameMs + deltaMs : Math.max(0, this.slowFrameMs - deltaMs);
-      if (this.slowFrameMs > 2200) {
-        this.resolutionCap -= 0.25;
-        this.slowFrameMs = 0;
-        this.resize();
-      }
-    }
-    if (this.lowPower !== state.lowPower) {
+    if (import.meta.env.MODE !== 'xiaohongshu' && this.lowPower !== state.lowPower) {
       this.lowPower = state.lowPower;
-      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, state.lowPower ? 1 : 1.5));
       this.resize();
     }
     const style = SHOP_STYLES.find((s) => s.id === state.career.style)!;

@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { CAMERA_ZOOM, clampCameraZoom } from '../src/game/data/cameraConfig';
+import { CAMERA_ZOOM, clampCameraZoom, marketPixelRatio } from '../src/game/data/cameraConfig';
 import { createInitialState, SaveSystem, validateSave } from '../src/game/systems/SaveSystem';
+
+it('draws the phone scene at up to 2x within the large-screen pixel budget', () => {
+  expect(marketPixelRatio(390, 844, 3)).toBe(2);
+  expect(marketPixelRatio(844, 390, 3)).toBe(2);
+  expect(marketPixelRatio(390, 844, 1)).toBe(1);
+  expect(marketPixelRatio(1000, 2000, 3)).toBe(1);
+});
 
 describe('saved camera zoom', () => {
   it('keeps the existing view for new players and older saves', () => {
