@@ -1,5 +1,6 @@
 import { keyLabel } from '../data/movement';
 import { supportsKeyboardControls } from '../../platform/input';
+import { XhsGuidance } from '../../platform/xhsGuidance';
 import { html, t } from '../../i18n';
 import { PRODUCTS } from '../data/products';
 import { GAME_CONFIG } from '../data/gameConfig';
@@ -24,6 +25,9 @@ export class Hud {
   private money: HTMLElement;
   private inventory: HTMLElement;
   private hint: HTMLElement;
+  private objectiveCard: HTMLElement;
+  private mobileGuidance = import.meta.env.MODE === 'xiaohongshu' ? new XhsGuidance() : undefined;
+  private shownTip?: ReturnType<XhsGuidance['update']>;
   private basketCount: HTMLElement;
   private saveLabel: HTMLElement;
   private soundButton: HTMLButtonElement;
@@ -80,6 +84,7 @@ export class Hud {
     this.money = root.querySelector('#money-value')!;
     this.inventory = root.querySelector('#inventory-items')!;
     this.hint = root.querySelector('#objective-text')!;
+    this.objectiveCard = this.hint.parentElement!;
     this.basketCount = root.querySelector('#basket-count')!;
     this.saveLabel = root.querySelector('#save-label')!;
     this.soundButton = root.querySelector('#sound-button')!;
@@ -114,6 +119,16 @@ export class Hud {
   }
 
   update(state: GameState): void {
+    if (this.mobileGuidance) {
+      const onShopFloor =
+        !document.hidden && !document.querySelector('dialog[open], #pause-overlay:not([hidden])');
+      const tip = this.mobileGuidance.update(state, performance.now(), onShopFloor);
+      this.objectiveCard.hidden = state.tutorialStep >= 6 && !tip;
+      if (tip && tip !== this.shownTip) {
+        this.hint.innerHTML = html(`<strong>${tip.title}</strong><span>${tip.detail}</span>`);
+      }
+      this.shownTip = tip;
+    }
     if (import.meta.env.MODE === 'xiaohongshu') {
       const ready = hasClaimableCareerRewards(state);
       if (this.manageButton.classList.contains('reward-pending') !== ready) {
@@ -292,31 +307,31 @@ export class Hud {
             : 3
           : Math.min(state.tutorialStep, hints.length - 1)
       ];
-    const goal =
-      pin ??
-      (state.career.cashierStockLesson
-        ? { title: 'Cashier on duty', detail: 'Restock a shelf while your cashier serves.' }
-        : nextBusinessGoal(state));
-    this.hint.innerHTML = html(
-      state.tutorialStep >= 6
-        ? `<strong>${goal.title}</strong><span>${goal.detail}</span>`
-        : `<strong>${hint[0]}</strong><span>${hint[1]}</span>`,
-    );
-    if (nearVault)
+    if (state.tutorialStep < 6) {
+      this.hint.innerHTML = html(`<strong>${hint[0]}</strong><span>${hint[1]}</span>`);
+    } else if (!this.mobileGuidance) {
+      const goal =
+        pin ??
+        (state.career.cashierStockLesson
+          ? { title: 'Cashier on duty', detail: 'Restock a shelf while your cashier serves.' }
+          : nextBusinessGoal(state));
+      this.hint.innerHTML = html(`<strong>${goal.title}</strong><span>${goal.detail}</span>`);
+    }
+    if (!this.mobileGuidance && nearVault)
       this.hint.innerHTML = html(
         '<strong>Cash vault</strong><span>Step onto the gold circle to collect deposited cash. Step away before collecting again.</span>',
       );
-    if (atVaultDoor)
+    if (!this.mobileGuidance && atVaultDoor)
       this.hint.innerHTML = html(
         '<strong>Secure vault</strong><span>Only the manager and accountant can enter. Approach the door to unlock it.</span>',
       );
-    if (nearTrash)
+    if (!this.mobileGuidance && nearTrash)
       this.hint.innerHTML = html(
         count
           ? `<strong>Trash bin · ${count} item${count === 1 ? '' : 's'}</strong><span>Stay close for 1 second to discard everything.</span>`
           : '<strong>Trash bin · basket empty</strong><span>Carry unwanted items here to discard them.</span>',
       );
-    if (nearDriveThrough) {
+    if (!this.mobileGuidance && nearDriveThrough) {
       const order = state.driveThroughOrders.find((entry) => entry.state !== 'LEAVING');
       if (!order)
         this.hint.innerHTML = html(

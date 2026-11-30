@@ -313,7 +313,7 @@ export const chineseCopy: Record<string, string> = {
   'Corner bookshop': '街角书店',
   'Active contract': '进行中的委托',
   'Pinned contract': '已置顶的委托',
-  'Pin a shop-floor goal': '将目标显示在地图上',
+  'Pin a shop-floor goal': '在地图上短暂提示目标',
   'Ready to claim in Manage → Goals.': '去「经营 → 目标」领取奖励。',
   'Cashier report': '收银简报',
   'Your cashier is on duty. Restock a shelf while they serve, then collect the cash.':
