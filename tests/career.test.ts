@@ -3,7 +3,7 @@ import { BUSINESS_MILESTONES, currentChapter } from '../src/game/data/career';
 import { GAME_CONFIG } from '../src/game/data/gameConfig';
 import { emptyItems } from '../src/game/data/products';
 import { xpForLevel, checkoutDuration } from '../src/game/data/upgrades';
-import { contractProgress } from '../src/game/systems/CareerSystem';
+import { contractProgress, hasClaimableCareerRewards } from '../src/game/systems/CareerSystem';
 import { GameEngine } from '../src/game/systems/GameEngine';
 import { awardSaleXp } from '../src/game/systems/ProgressionSystem';
 import { SaveSystem, createInitialState, validateSave } from '../src/game/systems/SaveSystem';
@@ -59,6 +59,24 @@ class MemorySave implements SaveRepository {
 }
 
 describe('business chapters and meaningful progression', () => {
+  it('keeps the reward indicator on until every completed milestone and contract is claimed', () => {
+    let engine = new GameEngine();
+    expect(hasClaimableCareerRewards(engine.state)).toBe(false);
+    engine.state.totalServed = 10;
+    expect(engine.career.acceptContract('produce')).toBe(true);
+    expect(hasClaimableCareerRewards(engine.state)).toBe(true);
+    expect(engine.career.claimMilestone('first-sale')).toBe(true);
+    expect(hasClaimableCareerRewards(engine.state)).toBe(true);
+    expect(engine.career.claimMilestone('ten-orders')).toBe(true);
+    expect(hasClaimableCareerRewards(engine.state)).toBe(false);
+
+    engine.state.career.sold.tomato += 24;
+    engine = new GameEngine(validateSave(engine.snapshot())!);
+    expect(hasClaimableCareerRewards(engine.state)).toBe(true);
+    expect(engine.career.claimContract()).toBe(true);
+    expect(hasClaimableCareerRewards(engine.state)).toBe(false);
+  });
+
   it('money cannot skip levels or paid-order requirements, but old purchases stay owned', () => {
     const engine = new GameEngine();
     engine.state.money = 100000;

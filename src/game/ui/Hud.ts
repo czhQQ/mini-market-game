@@ -7,6 +7,7 @@ import { OFFICE, nearVaultDoor } from '../data/office';
 import { CASH_POINTS, uncollectedCash } from '../data/cashPoints';
 import { playerLevel, xpForLevel } from '../data/upgrades';
 import { nextBusinessGoal, pinnedGoalView } from '../data/career';
+import { hasClaimableCareerRewards } from '../systems/CareerSystem';
 import type { GameState } from '../types';
 import { icon, productIcon } from './icons';
 
@@ -27,6 +28,7 @@ export class Hud {
   private saveLabel: HTMLElement;
   private soundButton: HTMLButtonElement;
   private pauseButton: HTMLButtonElement;
+  private manageButton: HTMLButtonElement;
   private levelLabel: HTMLElement;
   private xpLabel: HTMLElement;
   private xpFill: HTMLElement;
@@ -82,6 +84,7 @@ export class Hud {
     this.saveLabel = root.querySelector('#save-label')!;
     this.soundButton = root.querySelector('#sound-button')!;
     this.pauseButton = root.querySelector('#pause-button')!;
+    this.manageButton = root.querySelector('#manage-button')!;
     this.levelLabel = root.querySelector('#player-level')!;
     this.xpLabel = root.querySelector('#xp-label')!;
     this.xpFill = root.querySelector('#xp-fill')!;
@@ -92,7 +95,7 @@ export class Hud {
     root.querySelector('#resume-button')!.addEventListener('click', actions.pause);
     root.querySelector('#settings-button')!.addEventListener('click', actions.settings);
     root.querySelector('#help-button')!.addEventListener('click', actions.help);
-    root.querySelector('#manage-button')!.addEventListener('click', actions.manage);
+    this.manageButton.addEventListener('click', actions.manage);
     root.querySelector('#toolbar-toggle')!.addEventListener('click', () => {
       const toolbar = root.querySelector('.toolbar')!;
       const open = toolbar.classList.toggle('expanded');
@@ -111,6 +114,16 @@ export class Hud {
   }
 
   update(state: GameState): void {
+    if (import.meta.env.MODE === 'xiaohongshu') {
+      const ready = hasClaimableCareerRewards(state);
+      if (this.manageButton.classList.contains('reward-pending') !== ready) {
+        this.manageButton.classList.toggle('reward-pending', ready);
+        this.manageButton.setAttribute(
+          'aria-label',
+          t(ready ? 'Manage market, rewards ready to claim' : 'Manage market'),
+        );
+      }
+    }
     const rushStatus = document.querySelector<HTMLElement>('#rush-status')!;
     rushStatus.hidden = !state.rush.remainingMs;
     if (state.rush.remainingMs) {

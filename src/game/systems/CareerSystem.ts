@@ -20,6 +20,14 @@ export function contractProgress(state: GameState): number {
     : 0;
 }
 
+export function hasClaimableCareerRewards(state: GameState): boolean {
+  return (
+    BUSINESS_MILESTONES.some(
+      (goal) => !state.career.claimed.includes(goal.id) && goal.progress(state) >= 1,
+    ) || contractProgress(state) >= 1
+  );
+}
+
 /** Optional, no-expiry goals. All progress comes from paid sales, never timers. */
 export class CareerSystem {
   constructor(

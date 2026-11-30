@@ -90,6 +90,7 @@ export const chineseCopy: Record<string, string> = {
   'Could not save your language. Your market is unchanged.': '语言设置保存失败，经营进度已保留。',
   Manage: '经营',
   'Manage market': '经营管理',
+  'Manage market, rewards ready to claim': '经营管理，有奖励待领取',
   Basket: '货篮',
   'Show basket contents': '查看货篮',
   'Open basket to see all products': '打开货篮查看全部货物',
@@ -322,6 +323,8 @@ export const chineseCopy: Record<string, string> = {
   'Keep stocking while shoppers browse. The guide will call you to checkout.':
     '顾客挑货时可以继续补货，需要收银时会提示你。',
   Goals: '目标',
+  'Goals, rewards ready to claim': '目标，有奖励待领取',
+  'Rewards ready to claim': '有奖励待领取',
   Store: '店铺',
   Farms: '农场',
   Machines: '加工',

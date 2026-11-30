@@ -49,6 +49,31 @@
 .market-xhs .shop-shortcuts .manage-button {
   min-width: 0;
 }
+.market-xhs .reward-pending {
+  position: relative;
+}
+.market-xhs .reward-pending::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 9px;
+  height: 9px;
+  border: 2px solid #fffdf0;
+  border-radius: 50%;
+  background: #d13739;
+  pointer-events: none;
+}
+.market-xhs .reward-summary {
+  padding-right: 16px;
+}
+.market-xhs .reward-summary::after {
+  top: 50%;
+  margin-top: -6px;
+}
+.market-xhs details[open] > .reward-summary::after {
+  display: none;
+}
 .market-xhs .shop-ledger-button {
   display: inline-flex;
   align-items: center;

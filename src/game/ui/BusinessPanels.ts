@@ -23,6 +23,8 @@ export function goalsPanel(state: GameState): string {
     goal = nextBusinessGoal(state),
     contract = state.career.contract;
   const milestones = BUSINESS_MILESTONES.filter((m) => !state.career.claimed.includes(m.id));
+  const showRewardDots = import.meta.env.MODE === 'xiaohongshu';
+  const contractCompletion = contractProgress(state);
   const options = [
     ...(contract ? [{ id: 'contract', title: 'Active contract' }] : []),
     ...milestones,
@@ -30,10 +32,15 @@ export function goalsPanel(state: GameState): string {
   const picker = options.length
     ? `<details class="future-upgrades goal-picker"><summary>Pin a shop-floor goal</summary><div class="pin-options">${options.map((m) => `<button type="button" id="pin-${m.id}" data-pin-goal="${m.id}" class="secondary-button" aria-pressed="${state.career.pinnedGoal === m.id}">${icon(state.career.pinnedGoal === m.id ? 'check' : 'star', 16)} <span>${m.title}</span></button>`).join('')}</div></details>`
     : '';
-  const cards = milestones.map(
-    (m, index) =>
-      `<article class="goal-card ${index > 2 ? 'later-goal' : ''}"><div><h3>${m.title}</h3><p>${m.description}</p><progress max="1" value="${Math.min(1, m.progress(state))}" aria-label="${m.title} progress"></progress><small>$${m.rewardMoney} + ${m.rewardXp} XP</small></div><button class="secondary-button" data-claim-goal="${m.id}" ${m.progress(state) >= 1 ? '' : 'disabled'}>${m.progress(state) >= 1 ? 'Claim reward' : `${Math.floor(Math.min(1, m.progress(state)) * 100)}% complete`}</button></article>`,
-  );
+  const cards = milestones.map((m, index) => {
+    const progress = Math.min(1, m.progress(state));
+    const ready = progress >= 1;
+    return `<article class="goal-card ${index > 2 ? 'later-goal' : ''}"><div><h3>${m.title}</h3><p>${m.description}</p><progress max="1" value="${progress}" aria-label="${m.title} progress"></progress><small>$${m.rewardMoney} + ${m.rewardXp} XP</small></div><button class="secondary-button${showRewardDots && ready ? ' reward-pending' : ''}" data-claim-goal="${m.id}" ${ready ? '' : 'disabled'}>${ready ? 'Claim reward' : `${Math.floor(progress * 100)}% complete`}</button></article>`;
+  });
+  const laterRewardDot =
+    showRewardDots && milestones.slice(3).some((m) => m.progress(state) >= 1)
+      ? ' class="reward-summary reward-pending" title="Rewards ready to claim"'
+      : '';
   const requirements = contract
     ? PRODUCTS.filter((p) => contract.goals[p.id] > 0)
         .map(
@@ -43,8 +50,8 @@ export function goalsPanel(state: GameState): string {
         .join(' · ')
     : '';
   return `${picker}<section class="chapter-card"><span class="eyebrow">CHAPTER ${chapter + 1} OF 5</span><h3>${CHAPTERS[chapter].name}</h3><p>${CHAPTERS[chapter].goal}</p><strong>${goal.title}</strong><p>${goal.detail}</p><details><summary>Your business journey</summary><ol>${CHAPTERS.map((c, i) => `<li ${i === chapter ? 'aria-current="step"' : ''}>${c.name}${i < chapter ? ' · reached' : ''}</li>`).join('')}</ol></details></section>
-    <h3>Business milestones</h3>${cards.slice(0, 3).join('')}${cards.length > 3 ? `<details class="future-upgrades"><summary>Later milestones (${cards.length - 3})</summary>${cards.slice(3).join('')}</details>` : ''}
-    <section class="contract-panel"><h3>Choose your next contract</h3><p>Optional, no expiry and no daily streak. Only sales made after accepting count. Rewards are claimed here.</p>${contract ? `<strong>${contract.kind === 'drive' ? `${Math.min(contract.targetOrders, state.driveThroughServed - contract.ordersAtStart)}/${contract.targetOrders} drive-through orders` : requirements}</strong><progress max="1" value="${contractProgress(state)}" aria-label="Contract progress"></progress><p>Reward: $${contract.rewardMoney} + ${contract.rewardXp} XP</p><div class="dialog-actions"><button class="primary-button" id="claim-contract" ${contractProgress(state) >= 1 ? '' : 'disabled'}>Claim contract</button><button class="secondary-button" id="cancel-contract">Abandon contract</button></div>` : `<div class="contract-options"><button class="secondary-button" data-contract="produce" ${state.totalServed < 10 ? 'disabled' : ''}>Fresh produce<br><small>Sell 24 of one crop</small></button><button class="secondary-button" data-contract="variety" ${state.totalServed < 10 ? 'disabled' : ''}>Mixed shopping<br><small>Sell 10 each of up to 3 products</small></button><button class="secondary-button" data-contract="drive" ${state.totalServed < 10 || !state.upgrades.driveThrough ? 'disabled' : ''}>Delivery round<br><small>Complete 8 drive-through orders</small></button></div>${state.totalServed < 10 ? '<small>Contracts open after 10 paid orders.</small>' : ''}`}</section>
+    <h3>Business milestones</h3>${cards.slice(0, 3).join('')}${cards.length > 3 ? `<details class="future-upgrades"><summary${laterRewardDot}>Later milestones (${cards.length - 3})</summary>${cards.slice(3).join('')}</details>` : ''}
+    <section class="contract-panel"><h3>Choose your next contract</h3><p>Optional, no expiry and no daily streak. Only sales made after accepting count. Rewards are claimed here.</p>${contract ? `<strong>${contract.kind === 'drive' ? `${Math.min(contract.targetOrders, state.driveThroughServed - contract.ordersAtStart)}/${contract.targetOrders} drive-through orders` : requirements}</strong><progress max="1" value="${contractCompletion}" aria-label="Contract progress"></progress><p>Reward: $${contract.rewardMoney} + ${contract.rewardXp} XP</p><div class="dialog-actions"><button class="primary-button${showRewardDots && contractCompletion >= 1 ? ' reward-pending' : ''}" id="claim-contract" ${contractCompletion >= 1 ? '' : 'disabled'}>Claim contract</button><button class="secondary-button" id="cancel-contract">Abandon contract</button></div>` : `<div class="contract-options"><button class="secondary-button" data-contract="produce" ${state.totalServed < 10 ? 'disabled' : ''}>Fresh produce<br><small>Sell 24 of one crop</small></button><button class="secondary-button" data-contract="variety" ${state.totalServed < 10 ? 'disabled' : ''}>Mixed shopping<br><small>Sell 10 each of up to 3 products</small></button><button class="secondary-button" data-contract="drive" ${state.totalServed < 10 || !state.upgrades.driveThrough ? 'disabled' : ''}>Delivery round<br><small>Complete 8 drive-through orders</small></button></div>${state.totalServed < 10 ? '<small>Contracts open after 10 paid orders.</small>' : ''}`}</section>
     <section class="regulars-panel"><h3>Your regulars</h3><p>A familiar face arrives every eight shoppers after your first 10 sales. Serve their favorite product; every fifth successful visit earns 25 XP.</p>${REGULARS.map((r) => `<article class="regular-card"><span class="regular-avatar" style="background:#${r.color.toString(16)}">${r.name[0]}</span><div><strong>${r.name}</strong><p>${r.story}</p><small>${state.career.regularVisits[r.id] ?? 0} happy visits${state.unlockedProducts.includes(r.product) ? '' : ' · unlock their favorite product to meet them'}</small></div></article>`).join('')}</section>
     <section class="style-panel"><h3>Make it yours</h3><p>${state.career.contractsCompleted} contracts completed. Earn shop-sign themes without spending your upgrade money.</p><div class="contract-options">${SHOP_STYLES.map((s) => `<button class="secondary-button" data-style="${s.id}" ${state.career.contractsCompleted < s.contracts ? 'disabled' : ''} aria-pressed="${state.career.style === s.id}">${s.name}<small>${s.contracts ? `${s.contracts} contracts` : 'Available from the start'}</small></button>`).join('')}</div></section>
     <section class="shop-report"><h3>Business report</h3><p>${state.totalServed} paid orders · ${state.totalWalkouts} walkouts · $${state.totalEarned.toLocaleString()} lifetime earnings</p><details><summary>Product sales since this update</summary><div class="sales-grid">${PRODUCTS.filter(

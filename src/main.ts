@@ -33,6 +33,7 @@ import { Hud } from './game/ui/Hud';
 import { icon, productIcon } from './game/ui/icons';
 import { goalsPanel, insightPanel, productionPanel, staffPanel } from './game/ui/BusinessPanels';
 import { recommendedUpgrades } from './game/systems/BusinessInsights';
+import { hasClaimableCareerRewards } from './game/systems/CareerSystem';
 import { RUSH_TIERS, rushRequirement, type RushTier } from './game/systems/RushHourSystem';
 import { workerPriority } from './game/systems/validateCareer';
 import { mountSettingsExtras } from './game/ui/SettingsExtras';
@@ -579,6 +580,15 @@ async function openMarket(): Promise<void> {
 
   function refreshManagementValues(dialog: HTMLDialogElement): void {
     const { rush, xp, totalServed } = engine.state;
+    if (import.meta.env.MODE === 'xiaohongshu') {
+      const goalsTab = dialog.querySelector<HTMLButtonElement>('#management-tab-goals')!;
+      const ready = hasClaimableCareerRewards(engine.state);
+      if (goalsTab.classList.contains('reward-pending') !== ready) {
+        goalsTab.classList.toggle('reward-pending', ready);
+        if (ready) goalsTab.setAttribute('aria-label', t('Goals, rewards ready to claim'));
+        else goalsTab.removeAttribute('aria-label');
+      }
+    }
     const setText = (selector: string, text: string) => {
       const node = dialog.querySelector(selector);
       const translated = t(text);
