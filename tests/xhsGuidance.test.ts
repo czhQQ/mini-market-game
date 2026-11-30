@@ -10,8 +10,8 @@ describe('Xiaohongshu goal tips', () => {
     expect(hints.update(state, 0, true)).toBeUndefined();
     state.tutorialStep = 6;
     expect(hints.update(state, 100, true)?.title).toBe('新手教学完成');
-    expect(hints.update(state, 4599, true)?.title).toBe('新手教学完成');
-    expect(hints.update(state, 4600, true)).toBeUndefined();
+    expect(hints.update(state, 20_099, true)?.title).toBe('新手教学完成');
+    expect(hints.update(state, 20_100, true)).toBeUndefined();
     state.totalServed = 10;
     expect(new XhsGuidance().update(state, 0, true)).toBeUndefined();
   });
@@ -25,10 +25,11 @@ describe('Xiaohongshu goal tips', () => {
     expect(hints.update(state, 0, true)).toBeUndefined();
     expect(engine.purchaseUpgrade('corn')).toBe(true);
     expect(hints.update(state, 50, false)).toBeUndefined();
-    expect(hints.update(state, 8000, false)).toBeUndefined();
-    expect(hints.update(state, 9000, true)?.title).toMatch(/^解锁新商品/);
-    expect(hints.update(state, 13500, true)).toBeUndefined();
-    expect(hints.update(state, 15000, true)).toBeUndefined();
+    expect(hints.update(state, 25_000, false)).toBeUndefined();
+    expect(hints.update(state, 26_000, true)?.title).toMatch(/^解锁新商品/);
+    expect(hints.update(state, 45_999, true)?.title).toMatch(/^解锁新商品/);
+    expect(hints.update(state, 46_000, true)).toBeUndefined();
+    expect(hints.update(state, 48_000, true)).toBeUndefined();
   });
 
   it('clears new milestone guidance when the pending reward has already been claimed', () => {

@@ -11,7 +11,7 @@ type Tip = {
   relevant?: (state: GameState) => boolean;
 };
 
-const durationMs = 4500;
+const durationMs = 20_000;
 const rewardLocation = '到「经营 → 目标」领取奖励。';
 const upgradeTabs = { farms: '农场', machines: '加工', staff: '员工', store: '店铺' };
 const availableUpgrades = (state: GameState) =>
