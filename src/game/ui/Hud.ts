@@ -1,4 +1,5 @@
 import { keyLabel } from '../data/movement';
+import { supportsKeyboardControls } from '../../platform/input';
 import { html, t } from '../../i18n';
 import { PRODUCTS } from '../data/products';
 import { GAME_CONFIG } from '../data/gameConfig';
@@ -61,12 +62,12 @@ export class Hud {
           <div class="objective"><span class="objective-spark">${icon('leaf', 21)}</span><div id="objective-text"></div></div>
           <div id="goal-guide" class="goal-guide" hidden aria-live="off"><span>➜</span><small></small></div>
           <div id="security-banner" class="security-banner" role="status" aria-live="polite" hidden></div>
-          <button id="sprint-button" class="sprint-button" aria-label="Hold to sprint" title="Hold Shift or this button to sprint"><span>Sprint</span><small>Hold / Shift</small><span class="sprint-track"><span id="sprint-energy"></span></span></button>
+          <button id="sprint-button" class="sprint-button" aria-label="Hold to sprint" title="Hold to sprint"><span>Sprint</span><small>Hold</small><span class="sprint-track"><span id="sprint-energy"></span></span></button>
           <div id="joystick" class="joystick" aria-label="Touch movement joystick"><div class="joystick-knob">${icon('close', 22)}</div></div>
           <div id="pause-overlay" class="pause-overlay" hidden><div><span>${icon('pause', 32)}</span><h2>A little breather.</h2><p>Your market keeps running, including rush-hour timers. Only your movement controls are paused.</p><button id="resume-button" class="primary-button">Back to the market ${icon('play', 16)}</button></div></div>
           <div id="loading" class="loading"><span class="loading-leaf">${icon('leaf', 36)}</span><strong>Opening the market…</strong></div>
           <pre id="debug-panel" class="debug-panel" hidden></pre>
-          <div class="desktop-controls"><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> to move</span><small>Walk close to harvest, stock & serve</small></div>
+          ${supportsKeyboardControls ? '<div class="desktop-controls"><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> to move</span><small>Walk close to harvest, stock & serve</small></div>' : ''}
           <span id="save-label" class="save-label">● Saved on this device</span>
       </main>
       <dialog id="settings-dialog" class="game-dialog"></dialog>
@@ -126,14 +127,15 @@ export class Hud {
     const cashReady = document.querySelector<HTMLElement>('#cash-ready')!;
     cashReady.hidden = pending === 0;
     cashReady.textContent = t(`Uncollected: $${pending.toLocaleString()}`);
-    const sprintKey = state.controls.sprint[0].startsWith('Shift')
-      ? 'Shift'
-      : keyLabel(state.controls.sprint[0]);
-    document.querySelector('#sprint-button small')!.textContent = matchMedia('(pointer: coarse)')
-      .matches
-      ? t('Hold')
-      : `${t('Hold')} / ${t(sprintKey)}`;
-    document.querySelector('#sprint-button')!.setAttribute('title', t('Hold to sprint'));
+    if (supportsKeyboardControls) {
+      const sprintKey = state.controls.sprint[0].startsWith('Shift')
+        ? 'Shift'
+        : keyLabel(state.controls.sprint[0]);
+      document.querySelector('#sprint-button small')!.textContent = matchMedia('(pointer: coarse)')
+        .matches
+        ? t('Hold')
+        : `${t('Hold')} / ${t(sprintKey)}`;
+    }
     document.querySelector<HTMLElement>('#sprint-energy')!.style.width =
       `${Math.round(state.sprintEnergy * 100)}%`;
     document.querySelector('#sprint-button')!.classList.toggle('exhausted', state.sprintExhausted);

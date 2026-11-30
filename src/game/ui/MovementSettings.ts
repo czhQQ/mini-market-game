@@ -1,4 +1,5 @@
 import { html, t } from '../../i18n';
+import { supportsKeyboardControls } from '../../platform/input';
 import {
   CONTROL_ACTIONS,
   DEFAULT_BINDINGS,
@@ -25,26 +26,15 @@ export function mountMovementSettings(
     <input id="walk-speed" type="range" min="100" max="135" step="5" value="${Math.round(engine.state.walkSpeed * 100)}"></div>
     <small>Normal to 35% faster. Applies to keyboard and touch controls.</small>
     <div class="sprint-upgrade"><div><h4>Sprint endurance</h4><p id="sprint-duration-value"></p><small>30 upgrades, each adds half a second of sprint time</small></div><button type="button" class="primary-button" id="upgrade-sprint"></button></div>
-    <h4>Keyboard controls</h4><p>Choose a key button, then press a new key. Escape cancels. Each action has two keys.</p>
-    <div class="key-binding-list"></div><button type="button" class="secondary-button" id="reset-controls">Reset movement settings</button>
+    ${
+      supportsKeyboardControls
+        ? `<h4>Keyboard controls</h4><p>Choose a key button, then press a new key. Escape cancels. Each action has two keys.</p>
+    <div class="key-binding-list"></div><button type="button" class="secondary-button" id="reset-controls">Reset movement settings</button>`
+        : ''
+    }
     <p class="movement-feedback" role="status" aria-live="polite"></p>`);
   dialog.querySelector('.comfort-settings')!.after(section);
   const status = section.querySelector<HTMLElement>('.movement-feedback')!;
-  const buttons = section.querySelector<HTMLElement>('.key-binding-list')!;
-  const names: Record<ControlAction, string> = {
-    up: 'Move up',
-    down: 'Move down',
-    left: 'Move left',
-    right: 'Move right',
-    sprint: 'Sprint',
-  };
-  let pending: { action: ControlAction; slot: number } | undefined;
-  function renderBindings() {
-    buttons.innerHTML = CONTROL_ACTIONS.map(
-      (action) =>
-        `<div class="key-binding-row"><span>${t(names[action])}</span><div>${engine.state.controls[action].map((code, slot) => `<button type="button" class="key-binding" data-action="${action}" data-slot="${slot}" aria-label="${t(names[action])}: ${t(keyLabel(code))}"><kbd>${t(keyLabel(code))}</kbd></button>`).join('')}</div></div>`,
-    ).join('');
-  }
   function renderSprint() {
     const level = engine.state.upgrades.sprint;
     const max = upgradeById('sprint').maxLevel;
@@ -75,6 +65,25 @@ export function mountMovementSettings(
     renderSprint();
     persist();
   });
+  renderSpeed();
+  renderSprint();
+  if (!supportsKeyboardControls) return;
+
+  const buttons = section.querySelector<HTMLElement>('.key-binding-list')!;
+  const names: Record<ControlAction, string> = {
+    up: 'Move up',
+    down: 'Move down',
+    left: 'Move left',
+    right: 'Move right',
+    sprint: 'Sprint',
+  };
+  let pending: { action: ControlAction; slot: number } | undefined;
+  function renderBindings() {
+    buttons.innerHTML = CONTROL_ACTIONS.map(
+      (action) =>
+        `<div class="key-binding-row"><span>${t(names[action])}</span><div>${engine.state.controls[action].map((code, slot) => `<button type="button" class="key-binding" data-action="${action}" data-slot="${slot}" aria-label="${t(names[action])}: ${t(keyLabel(code))}"><kbd>${t(keyLabel(code))}</kbd></button>`).join('')}</div></div>`,
+    ).join('');
+  }
   buttons.addEventListener('click', (event) => {
     const button = (event.target as Element).closest<HTMLButtonElement>('[data-action]');
     if (!button) return;
@@ -140,8 +149,6 @@ export function mountMovementSettings(
     status.textContent = t('Movement settings restored. Sprint upgrades are kept.');
   });
   renderBindings();
-  renderSpeed();
-  renderSprint();
 }
 
 // Settings are rebuilt on every opening; old listeners must never capture another dialog's keys.

@@ -32,6 +32,9 @@
 .market-xhs #game-frame {
   height: 100%;
 }
+.market-xhs #joystick {
+  display: flex;
+}
 .market-xhs #market-report {
   display: block;
   width: 100%;

@@ -4,6 +4,7 @@ import { loadMarketArt } from './game/rendering/MarketArt';
 import { confirmAction } from './game/ui/ConfirmDialog';
 import '../styles/main.css';
 import { openPlatform } from './platform/browser';
+import { supportsKeyboardControls } from './platform/input';
 import { helpContent } from './game/ui/HelpPanel';
 import { GAME_CONFIG } from './game/data/gameConfig';
 import { CAMERA_ZOOM, clampCameraZoom } from './game/data/cameraConfig';
@@ -842,10 +843,12 @@ async function openMarket(): Promise<void> {
     if (document.hidden && ready && !resetting) runtime.persist();
   });
   window.addEventListener('pointerdown', () => audio.unlock(), { once: true });
-  window.addEventListener('keydown', (event) => {
-    audio.unlock();
-    if (event.key === 'Escape' && !document.querySelector('dialog[open]')) setPaused(!paused);
-  });
+  if (supportsKeyboardControls) {
+    window.addEventListener('keydown', (event) => {
+      audio.unlock();
+      if (event.key === 'Escape' && !document.querySelector('dialog[open]')) setPaused(!paused);
+    });
+  }
 
   if (import.meta.hot) import.meta.hot.dispose(() => runtime?.dispose());
 

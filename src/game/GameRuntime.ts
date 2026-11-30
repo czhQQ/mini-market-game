@@ -1,5 +1,6 @@
 import { heldAction, CONTROL_ACTIONS } from './data/movement';
 import { t } from '../i18n';
+import { supportsKeyboardControls } from '../platform/input';
 import { GAME_CONFIG } from './data/gameConfig';
 import type { AudioManager } from './managers/AudioManager';
 import { WorldRenderer } from './rendering/WorldRenderer';
@@ -110,27 +111,29 @@ export class GameRuntime {
       },
       options,
     );
-    window.addEventListener(
-      'keydown',
-      (event) => {
-        if (document.querySelector('dialog[open]')) return;
-        if (
-          event.target instanceof HTMLElement &&
-          event.target.closest('button, a, input, select, textarea')
-        )
-          return;
-        if (event.ctrlKey || event.metaKey || event.altKey) return;
-        if (
-          CONTROL_ACTIONS.some((action) =>
-            this.services.engine.state.controls[action].includes(event.code),
+    if (supportsKeyboardControls) {
+      window.addEventListener(
+        'keydown',
+        (event) => {
+          if (document.querySelector('dialog[open]')) return;
+          if (
+            event.target instanceof HTMLElement &&
+            event.target.closest('button, a, input, select, textarea')
           )
-        )
-          event.preventDefault();
-        if (!this.inputBlocked) this.keys.add(event.code);
-      },
-      options,
-    );
-    window.addEventListener('keyup', (event) => this.keys.delete(event.code), options);
+            return;
+          if (event.ctrlKey || event.metaKey || event.altKey) return;
+          if (
+            CONTROL_ACTIONS.some((action) =>
+              this.services.engine.state.controls[action].includes(event.code),
+            )
+          )
+            event.preventDefault();
+          if (!this.inputBlocked) this.keys.add(event.code);
+        },
+        options,
+      );
+      window.addEventListener('keyup', (event) => this.keys.delete(event.code), options);
+    }
     window.addEventListener('blur', () => this.clearInput(), options);
     document.addEventListener(
       'visibilitychange',
@@ -209,7 +212,7 @@ export class GameRuntime {
     const { engine, audio, hud } = this.services;
     if (!this.suspended) {
       const held = (action: (typeof CONTROL_ACTIONS)[number]) =>
-        heldAction(this.keys, engine.state.controls, action);
+        supportsKeyboardControls && heldAction(this.keys, engine.state.controls, action);
       const x = Number(held('right')) - Number(held('left'));
       const y = Number(held('down')) - Number(held('up'));
       engine.update(
