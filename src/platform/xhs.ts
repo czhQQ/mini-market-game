@@ -1,9 +1,10 @@
 import { playerLevel } from '../game/data/upgrades';
 import { SaveSystem } from '../game/systems/SaveSystem';
-import type { GameState } from '../game/types';
 import { icon } from '../game/ui/icons';
 import type { MarketPlatform } from './types';
 import { NativeMarketRepository, type NativeStorage } from './xhsStorage';
+import { MarketLeaderboard, type NativeLeaderboard } from './xhsLeaderboard';
+import { createMarketNoteAction, type MarketNoteStats, type MarketNoteTool } from './xhsNote';
 import './xhs.css';
 
 interface Rect {
@@ -21,7 +22,7 @@ interface WindowInfo {
 interface LaunchOptions {
   miniToolEnv?: { buildVersion?: string | number };
 }
-interface MiniTool extends Partial<NativeStorage> {
+interface MiniTool extends Partial<NativeStorage>, Partial<NativeLeaderboard>, MarketNoteTool {
   getLaunchOptions?(): Promise<LaunchOptions>;
   getWindowInfo?(): Promise<WindowInfo>;
   share?(options: { type: 'image'; image_resource: string }): Promise<unknown>;
@@ -93,7 +94,7 @@ function applySafeArea(tool: MiniTool): void {
   void refresh();
 }
 
-function drawReport(canvas: HTMLCanvasElement, state: GameState, best: number): void {
+function drawReport(canvas: HTMLCanvasElement, stats: MarketNoteStats): void {
   canvas.width = 660;
   canvas.height = 470;
   const ctx = canvas.getContext('2d');
@@ -108,10 +109,10 @@ function drawReport(canvas: HTMLCanvasElement, state: GameState, best: number): 
   ctx.fillText('农场小超市 · 经营手账', 38, 72);
   ctx.fillStyle = '#213f33';
   const rows = [
-    ['店长等级', String(playerLevel(state.xp))],
-    ['累计接待', state.totalServed.toLocaleString() + ' 位'],
-    ['营业总收入', '$' + state.totalEarned.toLocaleString()],
-    ['本机最高接待', best.toLocaleString() + ' 位'],
+    ['店长等级', String(stats.level)],
+    ['累计接待', stats.orders.toLocaleString() + ' 位'],
+    ['营业总收入', '$' + stats.revenue.toLocaleString()],
+    ['本机最高接待', stats.bestOrders.toLocaleString() + ' 位'],
   ];
   rows.forEach(([label, value], i) => {
     const y = 180 + i * 76;
@@ -154,12 +155,20 @@ export async function openPlatform(): Promise<MarketPlatform> {
   const repo = new NativeMarketRepository(storage);
   await repo.load();
   const save = new SaveSystem(repo);
+  const postNote = createMarketNoteAction(tool, version);
+  const leaderboard = new MarketLeaderboard(tool, version);
   return {
     save,
     mountPlayerPanel(engine, actions) {
       const dialog = document.querySelector<HTMLDialogElement>('#account-dialog')!;
       const button = document.querySelector<HTMLButtonElement>('#account-button')!;
-      button.innerHTML = icon('star', 20);
+      const manage = document.querySelector<HTMLButtonElement>('#manage-button')!;
+      const shortcuts = document.createElement('div');
+      shortcuts.className = 'shop-shortcuts';
+      manage.before(shortcuts);
+      shortcuts.append(manage, button);
+      button.className = 'shop-ledger-button';
+      button.innerHTML = icon('star', 16) + '<span>手账</span>';
       button.title = '经营手账';
       button.setAttribute('aria-label', '查看经营手账');
       dialog.setAttribute('aria-label', '经营手账');
@@ -170,18 +179,46 @@ export async function openPlatform(): Promise<MarketPlatform> {
           actions.opened();
           dialog.innerHTML = `<div class="dialog-heading"><h2>经营手账</h2><button class="icon-button" aria-label="关闭手账">${icon('close')}</button></div>
             <canvas id="market-report" role="img"></canvas>
-            <button id="share-report" class="primary-button">分享经营手账</button>
-            <p id="report-feedback" role="status"></p>`;
+            <div class="report-actions">
+              <button id="post-report" type="button" class="primary-button">晒经营手账</button>
+              <button id="share-report" type="button" class="secondary-button">分享给好友</button>
+            </div>
+            <p id="report-feedback" role="status"></p>
+            <section class="report-ranking" aria-label="接待排行榜">
+              <h3>接待排行榜</h3>
+              <button id="rank-report" type="button" class="secondary-button" aria-controls="market-leaderboard">同步最高接待数并看榜</button>
+              <div id="market-leaderboard" hidden></div>
+            </section>`;
           const canvas = dialog.querySelector<HTMLCanvasElement>('canvas')!;
-          drawReport(canvas, engine.state, Math.max(engine.state.totalServed, repo.bestOrders));
+          const bestOrders = () => Math.max(engine.state.totalServed, repo.bestOrders);
+          const stats: MarketNoteStats = {
+            level: playerLevel(engine.state.xp),
+            orders: engine.state.totalServed,
+            revenue: engine.state.totalEarned,
+            bestOrders: bestOrders(),
+          };
+          drawReport(canvas, stats);
           dialog.querySelector('.icon-button')!.addEventListener('click', () => dialog.close());
           const share = dialog.querySelector<HTMLButtonElement>('#share-report')!;
           const feedback = dialog.querySelector<HTMLElement>('#report-feedback')!;
+          const note = dialog.querySelector<HTMLButtonElement>('#post-report')!;
+          if (!postNote) note.hidden = true;
+          else
+            note.addEventListener('click', async () => {
+              if (note.disabled) return;
+              note.disabled = share.disabled = true;
+              feedback.textContent = '';
+              try {
+                feedback.textContent = await postNote(canvas, stats);
+              } finally {
+                note.disabled = share.disabled = false;
+              }
+            });
           if (version < 9530 || typeof tool?.share !== 'function') share.hidden = true;
           else
             share.addEventListener('click', async () => {
               if (share.disabled) return;
-              share.disabled = true;
+              note.disabled = share.disabled = true;
               feedback.textContent = '';
               try {
                 await tool.share!({ type: 'image', image_resource: canvas.toDataURL('image/png') });
@@ -194,10 +231,15 @@ export async function openPlatform(): Promise<MarketPlatform> {
                       ? '请在小红书全屏中打开后分享。'
                       : '分享暂时不可用，可稍后再试。';
               } finally {
-                share.disabled = false;
+                note.disabled = share.disabled = false;
               }
             });
           dialog.showModal();
+          leaderboard.mount(
+            dialog.querySelector<HTMLButtonElement>('#rank-report')!,
+            dialog.querySelector<HTMLElement>('#market-leaderboard')!,
+            bestOrders,
+          );
         },
       };
     },

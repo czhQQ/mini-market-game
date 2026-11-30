@@ -39,8 +39,86 @@
   border-radius: 12px;
   margin: 8px 0 16px;
 }
-.market-xhs #share-report {
+.market-xhs .shop-shortcuts {
+  display: flex;
+  align-items: stretch;
+}
+.market-xhs .shop-shortcuts .manage-button {
+  min-width: 0;
+}
+.market-xhs .shop-ledger-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: auto;
+  min-height: 36px;
+  margin-left: 5px;
+  padding: 5px 9px;
+  color: #315939;
+  background: #fff9df;
+  border: 2px solid #fffdf0;
+  border-radius: 12px;
+  box-shadow: 0 3px 0 #42662b2e;
+  font-size: 13px;
+  font-weight: 700;
+}
+.market-xhs .shop-ledger-button svg {
+  margin-right: 4px;
+}
+.market-xhs .report-actions {
+  display: flex;
+}
+.market-xhs .report-actions button {
+  flex: 1;
+  min-height: 42px;
+}
+.market-xhs .report-actions button:not([hidden]) + button {
+  margin-left: 8px;
+}
+.market-xhs .report-ranking {
+  margin-top: 18px;
+  padding-top: 13px;
+  border-top: 1px solid #dce4ce;
+}
+.market-xhs .report-ranking h3 {
+  margin: 0 0 9px;
+  font-size: 16px;
+}
+.market-xhs .report-ranking button {
   width: 100%;
+  color: #315a40;
+  min-height: 42px;
+}
+.market-xhs .rank-personal {
+  font-weight: 700;
+  color: #315a40;
+}
+.market-xhs .rank-list {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0 0;
+}
+.market-xhs .rank-list li {
+  display: flex;
+  align-items: baseline;
+  padding: 8px 0;
+  border-bottom: 1px solid #e6eadc;
+}
+.market-xhs .rank-number {
+  min-width: 2.5em;
+  color: #63775d;
+}
+.market-xhs .rank-name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+.market-xhs .rank-score {
+  margin-left: 8px;
+  font-weight: 700;
+}
+.market-xhs #account-dialog {
+  overflow-y: auto;
 }
 .market-xhs .game-dialog {
   max-height: calc(100% - var(--shop-top) - var(--shop-bottom) - 24px);
