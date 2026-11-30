@@ -1,0 +1,52 @@
+.market-xhs {
+  --shop-top: var(--market-top, var(--safe-area-inset-top, 0px));
+  --shop-bottom: var(--market-bottom, var(--safe-area-inset-bottom, 0px));
+  --shop-left: var(--market-left, var(--safe-area-inset-left, 0px));
+  --shop-right: var(--market-right, var(--safe-area-inset-right, 0px));
+}
+@supports (padding-top: env(safe-area-inset-top)) {
+  .market-xhs {
+    --shop-top: var(--market-top, var(--safe-area-inset-top, env(safe-area-inset-top, 0px)));
+    --shop-bottom: var(
+      --market-bottom,
+      var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px))
+    );
+    --shop-left: var(--market-left, var(--safe-area-inset-left, env(safe-area-inset-left, 0px)));
+    --shop-right: var(
+      --market-right,
+      var(--safe-area-inset-right, env(safe-area-inset-right, 0px))
+    );
+  }
+}
+.market-xhs #game-frame .game-hud {
+  top: calc(var(--shop-top) + 8px);
+  left: calc(var(--shop-left) + 10px);
+  right: calc(var(--shop-right) + 10px);
+}
+.market-xhs #game-frame .joystick:not(.dragging-surface),
+.market-xhs #game-frame .sprint-button,
+.market-xhs #game-frame .objective,
+.market-xhs #game-frame .save-label {
+  margin-bottom: var(--shop-bottom);
+}
+.market-xhs #game-frame {
+  height: 100%;
+}
+.market-xhs #market-report {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 12px;
+  margin: 8px 0 16px;
+}
+.market-xhs #share-report {
+  width: 100%;
+}
+.market-xhs .game-dialog {
+  max-height: calc(100% - var(--shop-top) - var(--shop-bottom) - 24px);
+  top: var(--shop-top);
+  bottom: var(--shop-bottom);
+}
+.market-xhs #report-feedback:empty {
+  display: none;
+}

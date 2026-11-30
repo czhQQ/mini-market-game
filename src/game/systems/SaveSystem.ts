@@ -515,6 +515,20 @@ export class SaveSystem {
   private protectOriginal = false;
   constructor(private readonly repository: SaveRepository) {}
 
+  /** A queued native write is pending until the container acknowledges it. */
+  durability(): boolean | null {
+    if (this.lastError || this.protectOriginal) return false;
+    return this.repository.durability ? this.repository.durability() : true;
+  }
+
+  whenSettled(): Promise<boolean> {
+    return this.repository.whenSettled?.() ?? Promise.resolve(this.durability() === true);
+  }
+
+  onSettled(listener: () => void): void {
+    this.repository.onSettled?.(listener);
+  }
+
   load(): GameState {
     try {
       const stored = this.repository.read();

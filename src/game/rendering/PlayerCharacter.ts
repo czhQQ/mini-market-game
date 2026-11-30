@@ -8,7 +8,7 @@ import {
   type AnimationClip,
 } from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
+import { loadModelAsset, type ModelArt } from './modelAsset';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import type { CharacterModel } from './Models';
 import { ReachMotion } from './ReachMotion';
@@ -16,29 +16,21 @@ import { PRODUCTS } from '../data/products';
 import type { ProductId } from '../types';
 
 const CLIPS = ['Idle', 'Walk', 'CarryIdle', 'CarryWalk'] as const;
-let library: GLTF | undefined;
+let library: ModelArt | undefined;
 
 /** Independent, bounded download: a missing player asset keeps the original player usable. */
 export async function loadPlayerArt(): Promise<void> {
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 6000);
   try {
-    const response = await fetch(import.meta.env.BASE_URL + 'models/player.glb', {
-      signal: controller.signal,
-    });
-    if (!response.ok) throw new Error('Player unavailable');
-    const glb = await new GLTFLoader().parseAsync(await response.arrayBuffer(), '');
+    const glb = await loadModelAsset('models/player');
     validatePlayerArt(glb);
     library = glb;
   } catch {
     library = undefined;
     console.warn('Using the built-in player model.');
-  } finally {
-    clearTimeout(timeout);
   }
 }
 
-export function validatePlayerArt(glb: Pick<GLTF, 'scene' | 'animations'>): void {
+export function validatePlayerArt(glb: ModelArt): void {
   if (!(glb.scene.getObjectByName('PlayerSkin') instanceof SkinnedMesh))
     throw new Error('Player skin missing');
   for (const name of ['PlayerRoot', 'PlayerSpine', 'PlayerHead', 'HandL', 'HandR']) {

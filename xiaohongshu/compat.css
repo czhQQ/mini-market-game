@@ -1,0 +1,60 @@
+/* Baseline for WebViews that predate inset, dynamic viewports and CSS min/max. */
+@supports not (height: 100dvh) {
+  .game-frame {
+    height: 100vh;
+  }
+  .game-dialog {
+    max-height: calc(100vh - 28px);
+  }
+  .game-dialog.management-dialog {
+    height: calc(100vh - 32px);
+    max-height: 760px;
+    width: calc(100% - 24px);
+  }
+  .inventory-detail {
+    max-height: 60vh;
+    overflow: auto;
+  }
+}
+@supports not (inset: 0) {
+  #game-canvas,
+  .floating-labels,
+  .loading,
+  .staff-focus-option input,
+  .rush-choice input {
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+  }
+}
+@supports not (bottom: max(12px, 1%)) {
+  .game-hud {
+    top: calc(var(--market-top, 0px) + 12px);
+    left: calc(var(--market-left, 0px) + 12px);
+    right: calc(var(--market-right, 0px) + 12px);
+  }
+  .joystick,
+  .desktop-controls {
+    left: 18px;
+    bottom: calc(var(--market-bottom, 0px) + 22px);
+  }
+  .save-label {
+    right: 14px;
+    bottom: calc(var(--market-bottom, 0px) + 12px);
+  }
+  .objective {
+    bottom: calc(var(--market-bottom, 0px) + 24px);
+    max-width: 48vw;
+  }
+}
+.market-xhs-legacy-gap .hud-right > * + * {
+  margin-left: 5px;
+}
+.market-xhs-legacy-gap .hud-left > * + *,
+.market-xhs-legacy-gap .upgrade-card > * + * {
+  margin-top: 4px;
+}
+.market-xhs-legacy-gap .management-tabs > * + * {
+  margin-left: 4px;
+}

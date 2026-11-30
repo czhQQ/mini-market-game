@@ -5,7 +5,7 @@ import {
   type BufferGeometry,
   type Object3D,
 } from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { loadModelAsset } from './modelAsset';
 
 // Local geometry only: the .blend file lays props out on a gallery grid.
 // In the market, existing game anchors and animated joints determine placement.
@@ -26,14 +26,8 @@ export function addMarketProp(parent: Object3D, name: string): Mesh | undefined 
 }
 
 export async function loadMarketArt(): Promise<void> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 6000);
   try {
-    const response = await fetch(import.meta.env.BASE_URL + 'models/market.glb', {
-      signal: controller.signal,
-    });
-    if (!response.ok) throw new Error('Model library unavailable');
-    const glb = await new GLTFLoader().parseAsync(await response.arrayBuffer(), '');
+    const glb = await loadModelAsset('models/market');
     glb.scene.traverse((node) => {
       if (
         node instanceof Mesh &&
@@ -103,7 +97,5 @@ export async function loadMarketArt(): Promise<void> {
     library.clear();
     // Offline, partial deployments, and older browsers still get the original market.
     console.warn('Using the built-in market models.');
-  } finally {
-    clearTimeout(timer);
   }
 }

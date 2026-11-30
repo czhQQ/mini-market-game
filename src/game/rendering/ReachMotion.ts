@@ -1,11 +1,10 @@
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { loadModelAsset } from './modelAsset';
 import type { KeyframeTrack } from 'three';
 
 export type HandAction = 'take' | 'place';
 let curve: KeyframeTrack | undefined, loading: Promise<void> | undefined;
 function loadCurve(): void {
-  loading ??= new GLTFLoader()
-    .loadAsync(import.meta.env.BASE_URL + 'animations/reach.glb')
+  loading ??= loadModelAsset('animations/reach')
     .then(({ animations }) => {
       curve = animations.flatMap((c) => c.tracks).find((t) => t.name === 'ReachHands.quaternion');
     })

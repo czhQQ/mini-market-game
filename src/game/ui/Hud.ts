@@ -350,11 +350,12 @@ export class Hud {
     );
   }
 
-  setSaved(success: boolean): void {
-    this.saveLabel.textContent = t(
-      success ? '● Saved on this device' : '○ Saving unavailable — keep this tab open',
-    );
-    this.saveLabel.classList.toggle('save-error', !success);
+  setSaved(success: boolean | null): void {
+    this.saveLabel.textContent =
+      success === null
+        ? '正在存档…'
+        : t(success ? '● Saved on this device' : '○ Saving unavailable — keep this tab open');
+    this.saveLabel.classList.toggle('save-error', success === false);
   }
 
   announce(text: string): void {

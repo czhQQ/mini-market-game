@@ -322,6 +322,9 @@ export interface SaveRepository {
   read(): string | null;
   write(value: string): void;
   clear(): void;
+  durability?(): boolean | null;
+  whenSettled?(): Promise<boolean>;
+  onSettled?(listener: () => void): void;
   backup?(value: string): void;
   readBackup?(): string | null;
   backupRecovery?(value: string): void;

@@ -1,9 +1,9 @@
 import { heldAction, CONTROL_ACTIONS } from './data/movement';
 import { t } from '../i18n';
-import { Vector2 } from 'three';
 import { GAME_CONFIG } from './data/gameConfig';
 import type { AudioManager } from './managers/AudioManager';
 import { WorldRenderer } from './rendering/WorldRenderer';
+import { CanvasMarket } from './rendering/CanvasMarket';
 import type { GameEngine } from './systems/GameEngine';
 import type { SaveSystem } from './systems/SaveSystem';
 import { FloatingText } from './ui/FloatingText';
@@ -21,17 +21,17 @@ interface RuntimeServices {
 
 /** Rendering and lifecycle adapter; game rules and save format are renderer-independent. */
 export class GameRuntime {
-  readonly world: WorldRenderer;
+  world: WorldRenderer | CanvasMarket;
   private readonly controls: MobileControls;
   private readonly floating: FloatingText;
   private readonly guide = document.querySelector<HTMLElement>('#goal-guide')!;
   private readonly guideArrow = this.guide.querySelector<HTMLElement>('span')!;
   private readonly guideLabel = this.guide.querySelector('small')!;
-  private readonly guideViewport = new Vector2();
+  private viewport = { width: 1, height: 1 };
   private readonly keys = new Set<string>();
   private touchSprint = false;
   private readonly events = new AbortController();
-  private readonly resizeObserver: ResizeObserver;
+  private readonly resizeObserver?: ResizeObserver;
   private frame = 0;
   private previousTime = 0;
   private animationTime = 0;
@@ -42,20 +42,37 @@ export class GameRuntime {
   private controlsBlocked = false;
   private contextLost = false;
   private fps = 60;
-  private readonly debug = new URLSearchParams(location.search).get('debug') === 'true';
+  private readonly debug =
+    import.meta.env.MODE !== 'xiaohongshu' &&
+    new URLSearchParams(location.search).get('debug') === 'true';
 
   constructor(
     host: HTMLElement,
     private readonly services: RuntimeServices,
   ) {
-    this.world = new WorldRenderer(host);
+    try {
+      this.world = new WorldRenderer(host);
+    } catch (error) {
+      if (import.meta.env.MODE !== 'xiaohongshu') throw error;
+      host.querySelector('canvas')?.remove();
+      this.world = new CanvasMarket(host);
+    }
     this.controls = new MobileControls(document.querySelector('#joystick')!, host);
     this.floating = new FloatingText(host, (x, y, elevation) =>
       this.world.screenPosition(x, y, elevation),
     );
-    this.resizeObserver = new ResizeObserver(() => this.world.resize());
-    this.resizeObserver.observe(host);
     const options = { signal: this.events.signal };
+    const resize = () => {
+      this.viewport = { width: host.clientWidth, height: host.clientHeight };
+      this.world.resize();
+    };
+    if (typeof ResizeObserver !== 'undefined') {
+      this.resizeObserver = new ResizeObserver(resize);
+      this.resizeObserver.observe(host);
+    } else {
+      window.addEventListener('resize', resize, options);
+    }
+    resize();
     const sprintButton = document.querySelector<HTMLButtonElement>('#sprint-button')!;
     sprintButton.addEventListener(
       'pointerdown',
@@ -132,6 +149,15 @@ export class GameRuntime {
         services.audio.setPaused(true);
         this.persist();
         this.clearInput();
+        if (import.meta.env.MODE === 'xiaohongshu' && this.world instanceof WorldRenderer) {
+          this.world.dispose();
+          this.world = new CanvasMarket(host);
+          this.contextLost = false;
+          this.previousTime = 0;
+          services.audio.setPaused(this.suspended);
+          services.hud.announce('已切换至轻量地图，可以继续经营。');
+          return;
+        }
         services.hud.announce('Graphics were interrupted. Your game has been saved.');
       },
       options,
@@ -200,7 +226,7 @@ export class GameRuntime {
       let important = false;
       for (const event of events) {
         this.floating.show(event, this.animationTime);
-        this.world.showEvent(event);
+        if (this.world instanceof WorldRenderer) this.world.showEvent(event);
         if (event.type !== 'notice') {
           audio.play(event.type);
           important = true;
@@ -233,7 +259,7 @@ export class GameRuntime {
       this.hudTimer = 0;
       hud.update(engine.state);
       this.services.refreshMenus?.();
-      if (this.debug) {
+      if (this.debug && this.world instanceof WorldRenderer) {
         document.querySelector('#debug-panel')!.textContent =
           `3D · ${Math.round(this.fps)} FPS · ${this.world.renderer.info.render.calls} draw calls\nPlayer ${Math.round(engine.state.player.x)}, ${Math.round(engine.state.player.y)}\nBasket ${JSON.stringify(engine.state.inventory)}\n${engine.state.customers.map((customer) => `${customer.id}:${customer.state}`).join(' ')}\nSales ${engine.state.totalServed} · Tutorial ${engine.state.tutorialStep}`;
       }
@@ -243,7 +269,8 @@ export class GameRuntime {
 
   persist(): void {
     this.saveTimer = 0;
-    this.services.hud.setSaved(this.services.save.save(this.services.engine.snapshot()));
+    const accepted = this.services.save.save(this.services.engine.snapshot());
+    this.services.hud.setSaved(accepted ? this.services.save.durability() : false);
   }
 
   private updateGuide(): void {
@@ -253,7 +280,7 @@ export class GameRuntime {
     if (!target || this.controlsBlocked) return;
     const projected = this.world.screenPosition(target.position.x, target.position.y, 0.15);
     // Use logical render dimensions without triggering DOM layout every frame.
-    const { x: width, y: height } = this.world.renderer.getSize(this.guideViewport);
+    const { width, height } = this.viewport;
     const x = Math.max(45, Math.min(width - 45, projected.x));
     const y = Math.max(145, Math.min(height - 175, projected.y));
     guide.style.left = `${x}px`;
@@ -268,7 +295,7 @@ export class GameRuntime {
 
   dispose(): void {
     cancelAnimationFrame(this.frame);
-    this.resizeObserver.disconnect();
+    this.resizeObserver?.disconnect();
     this.events.abort();
     this.controls.dispose();
     this.services.audio.dispose();

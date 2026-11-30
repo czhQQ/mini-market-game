@@ -1,5 +1,5 @@
 import { AnimationClip, AnimationMixer, type AnimationAction, type Object3D } from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { loadModelAsset } from './modelAsset';
 
 // The existing compact cart, relative to the shopper's feet. Forward is +Z.
 export const PUSH_CART = { scale: 0.42, offset: 0.25, handleY: 0.69, handleZ: -0.35 } as const;
@@ -7,8 +7,7 @@ let walkClip: AnimationClip | undefined;
 let pending: Promise<void> | undefined;
 
 export function loadCartWalk(): void {
-  pending ??= new GLTFLoader()
-    .loadAsync(`${import.meta.env.BASE_URL}animations/cart-walk.glb`)
+  pending ??= loadModelAsset('animations/cart-walk')
     .then((glb) => {
       // Blender exports one action per joint; they share the same timeline.
       walkClip = new AnimationClip(

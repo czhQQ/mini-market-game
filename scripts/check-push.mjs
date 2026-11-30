@@ -36,8 +36,10 @@ function checkPush() {
       console.log(`[KurdMart] Checking ${commit.slice(0, 12)} before push…`);
       execFileSync('git', ['archive', '--format=tar', '-o', archive, commit]);
       execFileSync('tar', ['-xf', archive, '-C', checkout]);
+      // npm.cmd cannot be launched directly by execFileSync on Windows.
+      const npmCli = process.platform === 'win32' && process.env.npm_execpath;
       const run = (args) =>
-        execFileSync('npm', args, {
+        execFileSync(npmCli ? process.execPath : 'npm', npmCli ? [npmCli, ...args] : args, {
           cwd: checkout,
           env: checkEnv,
           stdio: ['ignore', 'inherit', 'inherit'],

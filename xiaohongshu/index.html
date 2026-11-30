@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#234e42" />
+    <title>农场小超市</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: #f8f2dc;
+      }
+      .market-start {
+        position: absolute;
+        top: 44%;
+        left: 0;
+        right: 0;
+        text-align: center;
+        color: #264b3b;
+        font:
+          16px/1.6 system-ui,
+          sans-serif;
+      }
+      .market-start h1 {
+        margin: 0;
+        font-size: 26px;
+      }
+      .market-start p {
+        margin: 5px 16px;
+      }
+    </style>
+    <link rel="stylesheet" href="./market.css" />
+    <link rel="stylesheet" href="./compat.css" />
+    <script defer src="./compat.js"></script>
+    <script defer src="./art-market.js"></script>
+    <script defer src="./art-player.js"></script>
+    <script defer src="./art-cart-walk.js"></script>
+    <script defer src="./art-reach.js"></script>
+    <script defer src="./market.js"></script>
+  </head>
+  <body>
+    <div id="app">
+      <section class="market-start" aria-live="polite">
+        <h1>农场小超市</h1>
+        <p>正在准备农田和货架…</p>
+        <noscript>请启用脚本后重新进入小超市。</noscript>
+      </section>
+    </div>
+  </body>
+</html>

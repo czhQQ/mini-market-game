@@ -1,5 +1,23 @@
 # Mini Market Manager
 
+## 农场小超市 · 小红书小工具版
+
+在农田收番茄，去鸡窝捡蛋，搬到货架上，再回收银台接待顾客。站到收银台旁的金币圈里收款，赚来的钱可以开新货架、买设备或雇人。手机用屏幕摇杆移动。
+
+使用 Node.js 20 系列的 20.19 及以上版本，或 Node.js 22.12 及以上版本，在仓库根目录运行下列命令。
+
+```sh
+npm ci
+npm run build:xhs
+```
+
+- `dist/xiaohongshu/` 是供小红书本地模拟器打开的静态目录，`dist/mini-market-xiaohongshu.zip` 是根目录含 `index.html` 的离线包。普通网页版使用 `npm run build`。
+- 构建会把原版 Blender 道具、店主骨骼和动作转换成随包的 Three.js 场景数据。支持 WebGL 2 时显示立体农场和卖场，轻量地图也能继续经营。中文界面使用系统字体。
+- 进度使用小红书 9.46+ 的容器本地缓存。无法读写时，界面会提示当前存档状态。“经营手账”展示营业成绩，在支持图片分享的 9.53+ 全屏容器中可分享给好友。
+- ZIP 内的 `licenses.json` 随包保留游戏原创代码、素材和 Three.js 的许可证。
+
+## 原版说明
+
 A small farm, a friendly market, and room to grow. Mini Market Manager is an original 3D browser management game: harvest fresh produce, fill your shelves, serve customers, and turn your first sales into a thriving little business.
 
 [Play on GitHub Pages](https://barezbaban.github.io/mini-market-game/) · [Architecture](docs/architecture.md) · [Development and deployment](docs/development.md)

@@ -177,11 +177,13 @@ export class WorldRenderer {
   private lastState: GameState | null = null;
   private storeDoorOpen = 0;
   private lowPower = false;
+  private slowFrameMs = 0;
+  private resolutionCap = 1.25;
   private brand?: WorldLabel;
 
   constructor(private readonly host: HTMLElement) {
     this.renderer = new WebGLRenderer({
-      antialias: true,
+      antialias: import.meta.env.MODE !== 'xiaohongshu',
       alpha: false,
       powerPreference: 'default',
     });
@@ -318,6 +320,17 @@ export class WorldRenderer {
   resize(): void {
     this.width = Math.max(1, this.host.clientWidth);
     this.height = Math.max(1, this.host.clientHeight);
+    if (import.meta.env.MODE === 'xiaohongshu') {
+      const pixelBudget = Math.sqrt(1100000 / (this.width * this.height));
+      this.renderer.setPixelRatio(
+        Math.min(
+          window.devicePixelRatio || 1,
+          this.lowPower ? 1 : this.resolutionCap,
+          this.resolutionCap,
+          pixelBudget,
+        ),
+      );
+    }
     const aspect = this.width / this.height;
     // A close following view keeps the miniature world tactile on phone and desktop.
     const span = aspect < 0.8 ? 10.8 : aspect < 1.25 ? 11 : this.height < 460 ? 5 : 11.8;
@@ -353,6 +366,15 @@ export class WorldRenderer {
 
   update(state: GameState, timeMs: number, deltaMs: number, trashProgress = 0): void {
     this.lastState = state;
+    if (import.meta.env.MODE === 'xiaohongshu' && this.resolutionCap > 0.75) {
+      this.slowFrameMs =
+        deltaMs > 48 ? this.slowFrameMs + deltaMs : Math.max(0, this.slowFrameMs - deltaMs);
+      if (this.slowFrameMs > 2200) {
+        this.resolutionCap -= 0.25;
+        this.slowFrameMs = 0;
+        this.resize();
+      }
+    }
     if (this.lowPower !== state.lowPower) {
       this.lowPower = state.lowPower;
       this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, state.lowPower ? 1 : 1.5));

@@ -193,7 +193,15 @@ export function label(
       context.beginPath();
       const inset = Math.max(2, Math.round(canvas.height * 0.025));
       const radius = Math.min(Math.round(canvas.height * 0.28), 42);
-      context.roundRect(inset, inset, canvas.width - inset * 2, canvas.height - inset * 2, radius);
+      if (typeof context.roundRect === 'function')
+        context.roundRect(
+          inset,
+          inset,
+          canvas.width - inset * 2,
+          canvas.height - inset * 2,
+          radius,
+        );
+      else context.rect(inset, inset, canvas.width - inset * 2, canvas.height - inset * 2);
       context.fill();
       if (options.border !== false) {
         context.strokeStyle = options.border ?? 'rgba(39, 91, 68, 0.18)';
@@ -204,7 +212,7 @@ export function label(
     context.textAlign = 'center';
     context.textBaseline = 'middle';
     context.fillStyle = foreground;
-    const rtl = getLanguage() !== 'en';
+    const rtl = getLanguage() === 'ar' || getLanguage() === 'ckb';
     const family = rtl
       ? '"Noto Sans Arabic", sans-serif'
       : '"Arial Rounded MT Bold", "Trebuchet MS", Arial, sans-serif';
