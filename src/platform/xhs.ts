@@ -4,7 +4,7 @@ import { icon } from '../game/ui/icons';
 import type { MarketPlatform } from './types';
 import { NativeMarketRepository, type NativeStorage } from './xhsStorage';
 import { MarketLeaderboard, type NativeLeaderboard } from './xhsLeaderboard';
-import { createMarketNoteAction, type MarketNoteStats, type MarketNoteTool } from './xhsNote';
+import { createMarketNoteActions, type MarketNoteStats, type MarketNoteTool } from './xhsNote';
 import './xhs.css';
 
 interface Rect {
@@ -155,7 +155,7 @@ export async function openPlatform(): Promise<MarketPlatform> {
   const repo = new NativeMarketRepository(storage);
   await repo.load();
   const save = new SaveSystem(repo);
-  const postNote = createMarketNoteAction(tool, version);
+  const noteActions = createMarketNoteActions(tool, version);
   const leaderboard = new MarketLeaderboard(tool, version);
   return {
     save,
@@ -184,6 +184,7 @@ export async function openPlatform(): Promise<MarketPlatform> {
               <button id="share-report" type="button" class="secondary-button">分享给好友</button>
             </div>
             <p id="report-feedback" role="status"></p>
+            <button id="save-report" type="button" class="secondary-button" hidden>保存手账图到相册</button>
             <section class="report-ranking" aria-label="营业总收入榜">
               <h3>营业总收入榜</h3>
               <button id="rank-report" type="button" class="secondary-button" aria-controls="market-leaderboard">同步最高营业总收入并看榜</button>
@@ -202,23 +203,44 @@ export async function openPlatform(): Promise<MarketPlatform> {
           const share = dialog.querySelector<HTMLButtonElement>('#share-report')!;
           const feedback = dialog.querySelector<HTMLElement>('#report-feedback')!;
           const note = dialog.querySelector<HTMLButtonElement>('#post-report')!;
-          if (!postNote) note.hidden = true;
-          else
+          const saveImage = dialog.querySelector<HTMLButtonElement>('#save-report')!;
+          const setBusy = (busy: boolean) => {
+            note.disabled = share.disabled = saveImage.disabled = busy;
+          };
+          if (!noteActions.post) {
+            note.hidden = true;
+            saveImage.hidden = !noteActions.save;
+          } else {
             note.addEventListener('click', async () => {
               if (note.disabled) return;
-              note.disabled = share.disabled = true;
+              setBusy(true);
               feedback.textContent = '';
               try {
-                feedback.textContent = await postNote(canvas, stats);
+                const result = await noteActions.post!(canvas, stats);
+                feedback.textContent = result.message;
+                if (result.status === 'failed' && noteActions.save) saveImage.hidden = false;
               } finally {
-                note.disabled = share.disabled = false;
+                setBusy(false);
               }
             });
+          }
+          if (noteActions.save) {
+            saveImage.addEventListener('click', async () => {
+              if (saveImage.disabled) return;
+              setBusy(true);
+              feedback.textContent = '';
+              try {
+                feedback.textContent = (await noteActions.save!(canvas)).message;
+              } finally {
+                setBusy(false);
+              }
+            });
+          }
           if (version < 9530 || typeof tool?.share !== 'function') share.hidden = true;
           else
             share.addEventListener('click', async () => {
               if (share.disabled) return;
-              note.disabled = share.disabled = true;
+              setBusy(true);
               feedback.textContent = '';
               try {
                 await tool.share!({ type: 'image', image_resource: canvas.toDataURL('image/png') });
@@ -231,7 +253,7 @@ export async function openPlatform(): Promise<MarketPlatform> {
                       ? '请在小红书全屏中打开后分享。'
                       : '分享暂时不可用，可稍后再试。';
               } finally {
-                note.disabled = share.disabled = false;
+                setBusy(false);
               }
             });
           dialog.showModal();
