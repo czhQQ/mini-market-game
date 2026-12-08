@@ -7,7 +7,7 @@ import { queuePosition } from '../src/game/systems/CustomerSystem';
 import { GameEngine } from '../src/game/systems/GameEngine';
 import { validateSave } from '../src/game/systems/SaveSystem';
 import { applyUpgradeEffects } from '../src/game/systems/UpgradeSystem';
-import { exitRoute } from '../src/game/systems/Navigation';
+import { clearWalk, exitRoute } from '../src/game/systems/Navigation';
 import type { CustomerData, ThiefData } from '../src/game/types';
 import { collectTakings } from './helpers/collectCash';
 
@@ -96,11 +96,17 @@ describe('player-collected cash', () => {
     expect(engine.state.totalServed).toBe(1);
   });
 
-  it('handles three independent piles and rejects invalid deposits', () => {
+  it('handles each independent pile and rejects invalid deposits', () => {
     const engine = new GameEngine();
     expect(engine.economy.deposit('second', 20)).toBe(false);
+    expect(engine.economy.deposit('third', 20)).toBe(false);
     expect(engine.economy.deposit('drive', 20)).toBe(false);
-    Object.assign(engine.state.upgrades, { secondCashier: 1, cashier: 1, driveThrough: 1 });
+    Object.assign(engine.state.upgrades, {
+      cashier: 1,
+      secondCashier: 1,
+      thirdCashier: 1,
+      driveThrough: 1,
+    });
     for (const { id } of CASH_POINTS) {
       for (const invalid of [0, -1, 1.1, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1])
         expect(engine.economy.deposit(id, invalid)).toBe(false);
@@ -114,8 +120,8 @@ describe('player-collected cash', () => {
       restored.cashCollection.update(0);
       expect(restored.state.cashStacks[id].amount).toBe(0);
     }
-    expect(restored.state.money).toBe(1530000);
-    expect(restored.state.totalEarned).toBe(1530000);
+    expect(restored.state.money).toBe(510000 * CASH_POINTS.length);
+    expect(restored.state.totalEarned).toBe(510000 * CASH_POINTS.length);
   });
 
   it('keeps drive-through sales running above the old limit until the player collects', () => {
@@ -140,12 +146,12 @@ describe('player-collected cash', () => {
     expect(engine.state.cashStacks.drive.amount).toBe(0);
   });
 
-  it('adds a second staffed checkout only at level 20 and pays each shopper once', () => {
+  it('adds a second staffed checkout only at level 12 and pays each shopper once', () => {
     const engine = new GameEngine();
     engine.state.money = 10000;
-    engine.state.xp = xpForLevel(19);
+    engine.state.xp = xpForLevel(11);
     expect(engine.purchaseUpgrade('secondCashier')).toBe(false);
-    engine.state.xp = xpForLevel(20);
+    engine.state.xp = xpForLevel(12);
     expect(engine.purchaseUpgrade('secondCashier')).toBe(false);
     expect(engine.purchaseUpgrade('cashier')).toBe(true);
     expect(engine.purchaseUpgrade('secondCashier')).toBe(true);
@@ -173,6 +179,101 @@ describe('player-collected cash', () => {
     expect(engine.state.totalServed).toBe(2);
   });
 
+  it('sends the next shopper to the free second register while the shared queue is moving', () => {
+    const engine = new GameEngine();
+    Object.assign(engine.state.upgrades, { cashier: 1, secondCashier: 1 });
+    applyUpgradeEffects(engine.state);
+    const next = {
+      ...buyer(2),
+      x: 1410,
+      y: 825,
+      state: 'MOVING_TO_CHECKOUT' as const,
+      path: [queuePosition(1)],
+      basket: { ...emptyItems(), tomato: 2 },
+    };
+    engine.state.customers = [buyer(), next];
+    engine.update(50);
+    expect(next.state).toBe('MOVING_TO_SECOND_CHECKOUT');
+    advance(engine, 10000);
+    expect(engine.state.totalServed).toBe(2);
+    expect(engine.state.cashStacks.store.amount).toBe(5);
+    expect(engine.state.cashStacks.second.amount).toBe(10);
+    expect(engine.state.totalEarned).toBe(15);
+  });
+
+  it('dispatches separate shoppers from the moving shared line to checkouts two and three', () => {
+    const engine = new GameEngine();
+    engine.state.money = 10000;
+    engine.state.xp = xpForLevel(17);
+    expect(engine.purchaseUpgrade('thirdCashier')).toBe(false);
+    expect(engine.purchaseUpgrade('cashier')).toBe(true);
+    expect(engine.purchaseUpgrade('secondCashier')).toBe(true);
+    expect(engine.purchaseUpgrade('thirdCashier')).toBe(false);
+    engine.state.xp = xpForLevel(18);
+    expect(engine.purchaseUpgrade('thirdCashier')).toBe(true);
+    const direct = buyer();
+    const next: CustomerData = {
+      ...buyer(2),
+      x: 1410,
+      y: 825,
+      state: 'MOVING_TO_CHECKOUT',
+      path: [queuePosition(1)],
+      basket: { ...emptyItems(), tomato: 2 },
+    };
+    const following: CustomerData = {
+      ...buyer(3),
+      x: 1405,
+      y: 785,
+      state: 'MOVING_TO_CHECKOUT',
+      path: [queuePosition(2)],
+      basket: { ...emptyItems(), egg: 2 },
+    };
+    engine.state.customers = [direct, next, following];
+
+    advance(engine, 100);
+    expect(direct.state).toBe('PAYING');
+    expect(next.state).toBe('MOVING_TO_SECOND_CHECKOUT');
+    expect(following.state).toBe('MOVING_TO_THIRD_CHECKOUT');
+    expect(next.path.at(-1)).toEqual(GAME_CONFIG.secondQueueStart);
+    expect(following.path.at(-1)).toEqual(GAME_CONFIG.thirdQueueStart);
+    for (const customer of [next, following]) {
+      expect(
+        customer.path.every((point, index) =>
+          clearWalk(engine.state, customer.path[index - 1] ?? customer, point),
+        ),
+      ).toBe(true);
+    }
+    advance(engine, 12_000);
+    expect(engine.state.totalServed).toBe(3);
+    expect(engine.state.cashStacks.store.amount).toBe(5);
+    expect(engine.state.cashStacks.second.amount).toBe(10);
+    expect(engine.state.cashStacks.third.amount).toBe(14);
+    expect(engine.state.totalEarned).toBe(29);
+  });
+
+  it.each(['MOVING_TO_SECOND_CHECKOUT', 'SECOND_QUEUEING', 'SECOND_PAYING'] as const)(
+    'repairs an old %s shopper saved away from the second register',
+    (state) => {
+      const engine = new GameEngine();
+      Object.assign(engine.state.upgrades, { cashier: 1, secondCashier: 1 });
+      applyUpgradeEffects(engine.state);
+      engine.state.customers = [
+        {
+          ...buyer(),
+          x: GAME_CONFIG.secondQueueStart.x - 65,
+          y: GAME_CONFIG.secondQueueStart.y,
+          state,
+          path: [],
+        },
+      ];
+      const restored = new GameEngine(validateSave(engine.snapshot())!);
+      advance(restored, 6000);
+      expect(restored.state.totalServed).toBe(1);
+      expect(restored.state.cashStacks.second.amount).toBe(5);
+      expect(restored.state.totalEarned).toBe(5);
+    },
+  );
+
   it('reopens previously full saved registers without losing their stored money', () => {
     const engine = new GameEngine();
     Object.assign(engine.state.upgrades, {
@@ -184,10 +285,10 @@ describe('player-collected cash', () => {
     engine.state.customers = [buyer(), buyer(2)];
     const oldSave = engine.snapshot();
     oldSave.totalEarned = 750;
-    for (const { id } of CASH_POINTS)
+    for (const id of ['store', 'second', 'drive'] as const)
       Object.assign(oldSave.cashStacks[id], { amount: 250, blocked: true, unattendedMs: 120000 });
     const restored = new GameEngine(validateSave(oldSave)!);
-    for (const { id } of CASH_POINTS) {
+    for (const id of ['store', 'second', 'drive'] as const) {
       expect(restored.state.cashStacks[id]).not.toHaveProperty('blocked');
       expect(restored.state.cashStacks[id].unattendedMs).toBe(120000);
     }
@@ -196,6 +297,7 @@ describe('player-collected cash', () => {
     expect(restored.state.cashStacks.store.amount).toBe(255);
     expect(restored.state.cashStacks.second.amount).toBe(255);
     expect(restored.state.cashStacks.drive.amount).toBe(250);
+    expect(restored.state.cashStacks.third.amount).toBe(0);
     expect(restored.state.money).toBe(0);
   });
 
@@ -223,14 +325,52 @@ describe('player-collected cash', () => {
       { ...buyer(), ...GAME_CONFIG.secondQueueStart, state: 'SECOND_PAYING' },
     ];
     engine.state.secondCheckoutProgress = 500;
-    engine = new GameEngine(validateSave(engine.snapshot())!);
+    const oldSave = engine.snapshot();
+    const { store, second, drive } = oldSave.cashStacks;
+    engine = new GameEngine(
+      validateSave({
+        ...oldSave,
+        cashStacks: { store, second, drive },
+        thirdCheckoutProgress: undefined,
+      })!,
+    );
     expect(engine.state.customers[0].state).toBe('SECOND_PAYING');
     expect(engine.state.secondCheckoutProgress).toBe(500);
+    expect(engine.state.thirdCheckoutProgress).toBe(0);
+    expect(engine.state.cashStacks.third.amount).toBe(0);
     advance(engine, 4000);
     expect(engine.state.totalServed).toBe(1);
     expect(engine.state.cashStacks.second.amount).toBe(5);
     advance(engine, 3000);
     expect(engine.state.totalEarned).toBe(5);
+  });
+
+  it('preserves third-register takings and a payment in progress across reload', () => {
+    let engine = new GameEngine();
+    Object.assign(engine.state.upgrades, { cashier: 1, secondCashier: 1, thirdCashier: 1 });
+    applyUpgradeEffects(engine.state);
+    expect(engine.economy.deposit('third', 23)).toBe(true);
+    engine.state.customers = [
+      { ...buyer(), ...GAME_CONFIG.thirdQueueStart, state: 'THIRD_PAYING' },
+    ];
+    engine.state.thirdCheckoutProgress = 500;
+    engine = new GameEngine(validateSave(engine.snapshot())!);
+
+    expect(engine.state.cashStacks.third.amount).toBe(23);
+    expect(engine.state.thirdCheckoutProgress).toBe(500);
+    expect(engine.state.customers[0].state).toBe('THIRD_PAYING');
+    advance(engine, 3950);
+    expect(engine.state.totalServed).toBe(0);
+    advance(engine, 50);
+    expect(engine.state.totalServed).toBe(1);
+    expect(engine.state.cashStacks.third.amount).toBe(28);
+    engine.state.player = { ...GAME_CONFIG.thirdCash };
+    engine.cashCollection.update(0);
+    expect(engine.state.money).toBe(28);
+    expect(engine.state.cashStacks.third.amount).toBe(0);
+    advance(engine, 3000);
+    expect(engine.state.totalServed).toBe(1);
+    expect(engine.state.totalEarned).toBe(28);
   });
 
   it('sustains a busy two-checkout queue with collection rounds and a mid-session reload', () => {

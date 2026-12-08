@@ -1,7 +1,6 @@
 import { emptyItems, PRODUCTS } from './products';
 import { MACHINES } from './machines';
-import type { CareerState, GameState, ShopStyle, UpgradeId, Vec2 } from '../types';
-import { GAME_CONFIG } from './gameConfig';
+import type { CareerState, GameState, ShopStyle, UpgradeId } from '../types';
 
 export const CHAPTERS = [
   { name: 'First stall', goal: 'Learn the harvest → shelf → checkout → cash loop.' },
@@ -72,6 +71,13 @@ export function createCareer(): CareerState {
     claimed: [],
     contractsCompleted: 0,
     contract: null,
+    avaOrders: {
+      active: null,
+      refreshRemainingMs: null,
+      completed: [],
+      displayPurchased: false,
+      lastResult: null,
+    },
     regularVisits: Object.fromEntries(REGULARS.map((r) => [r.id, 0])),
     accountantCheckpoint: 0,
     cashierAwaySales: 0,
@@ -212,7 +218,6 @@ export function currentChapter(state: GameState): number {
 export function nextBusinessGoal(state: GameState): {
   title: string;
   detail: string;
-  target?: Vec2;
   upgrade?: UpgradeId;
 } {
   const claim = BUSINESS_MILESTONES.find(
@@ -233,7 +238,6 @@ export function nextBusinessGoal(state: GameState): {
       title: 'Hire your first cashier',
       detail: 'Let checkout run while you harvest. Manage → Staff.',
       upgrade: 'cashier',
-      target: GAME_CONFIG.cashierSpot,
     };
   if (!state.upgrades.helpers)
     return {

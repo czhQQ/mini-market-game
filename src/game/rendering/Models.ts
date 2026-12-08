@@ -3,7 +3,9 @@ import {
   BufferGeometry,
   CapsuleGeometry,
   ConeGeometry,
+  Color,
   CylinderGeometry,
+  Float32BufferAttribute,
   Group,
   Mesh,
   MeshStandardMaterial,
@@ -11,6 +13,7 @@ import {
   Vector3,
 } from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { ItemCounts, ProductId } from '../types';
 import { emptyItems, PRODUCTS } from '../data/products';
 import { createPlayerCharacter } from './PlayerCharacter';
@@ -123,13 +126,68 @@ function at<T extends Mesh | Group>(parent: Group, child: T, x: number, y: numbe
   return child;
 }
 
+let perchGeometry: BufferGeometry | undefined;
+const perchMaterial = new MeshStandardMaterial({ vertexColors: true, roughness: 0.78 });
+
+/** A silver perch faces positive x; shared colored geometry keeps schools cheap to draw. */
+export function createPerch(): Mesh {
+  if (!perchGeometry) {
+    const parts = [
+      [sphere.clone().scale(0.116, 0.052, 0.052), 0xcdedcc],
+      [sphere.clone().scale(0.101, 0.028, 0.037).translate(0, 0.028, 0), 0x63967e],
+      [
+        cone
+          .clone()
+          .scale(0.036, 0.088, 0.059)
+          .rotateZ(-Math.PI / 2)
+          .translate(-0.126, 0, 0.026),
+        0x89bf93,
+      ],
+      [
+        cone
+          .clone()
+          .scale(0.036, 0.088, 0.059)
+          .rotateZ(-Math.PI / 2)
+          .translate(-0.126, 0, -0.026),
+        0x89bf93,
+      ],
+      [cone.clone().scale(0.018, 0.042, 0.038).translate(-0.028, 0.054, 0), 0x529c79],
+      ...[-1, 1].map(
+        (side) =>
+          [
+            sphere
+              .clone()
+              .scale(0.012, 0.012, 0.01)
+              .translate(0.067, 0.018, side * 0.038),
+            0x253e3b,
+          ] as const,
+      ),
+    ] as const;
+    for (const [geometry, hex] of parts) {
+      const { r, g, b } = new Color(hex);
+      const colors = new Float32Array(geometry.getAttribute('position').count * 3);
+      for (let i = 0; i < colors.length; i += 3) {
+        colors[i] = r;
+        colors[i + 1] = g;
+        colors[i + 2] = b;
+      }
+      geometry.setAttribute('color', new Float32BufferAttribute(colors, 3));
+    }
+    perchGeometry = mergeGeometries(parts.map(([geometry]) => geometry))!;
+    parts.forEach(([geometry]) => geometry.dispose());
+  }
+  return new Mesh(perchGeometry, perchMaterial);
+}
+
 /** Produce origins are their centers, so they can be stacked or set on shelves. */
 export function createProduce(id: ProductId): Group {
   const produce = new Group();
   produce.name = `produce-${id}`;
   if (addMarketProp(produce, id)) return produce;
 
-  if (id === 'tomato') {
+  if (id === 'fish') {
+    produce.add(createPerch());
+  } else if (id === 'tomato') {
     at(produce, ball(0.091, 0.073, 0.087, PALETTE.tomato), 0, 0, 0);
     at(produce, tube(0.009, 0.035, 0x477543), 0, 0.083, 0).rotation.z = -0.2;
     for (let i = 0; i < 4; i++) {
@@ -298,12 +356,28 @@ export interface CharacterModel {
   setOfficePose?(pose: OfficePose): void;
   dispose?(): void;
   reach(action: HandAction): void;
+  setCartPose?(pushing: boolean): void;
   setRegularApron(color: number | null): void;
   group: Group;
   animate(time: number, moving: boolean, clipActive?: boolean): void;
   setInventory(items: Partial<ItemCounts>): void;
   setColor(color: number): void;
   setFacing(dx: number, dy: number): void;
+}
+
+function poseCartArm(arm: Group, side: number, pushing: boolean): void {
+  if (!pushing) {
+    arm.rotation.set(0, 0, side * 0.14);
+    arm.scale.y = 1;
+    return;
+  }
+  const reach = new Vector3(
+    side * 0.075,
+    PUSH_CART.handleY * PUSH_CART.scale,
+    PUSH_CART.offset + PUSH_CART.handleZ * PUSH_CART.scale,
+  ).sub(arm.position);
+  arm.scale.y = reach.length() / 0.151;
+  arm.quaternion.setFromUnitVectors(new Vector3(0, -1, 0), reach.normalize());
 }
 
 /** Rounded, modestly proportioned people. Their forward direction is +Z. */
@@ -329,6 +403,7 @@ export function createCharacter(
   const knees: Group[] = [];
   const feet: Group[] = [];
   let officePose: OfficePose = 'walking';
+  let cartPose = pushesCart;
   for (const side of [-1, 1]) {
     const leg = at(body, new Group(), side * 0.047, 0.227, 0);
     if (pushesCart || kind === 'office') {
@@ -376,13 +451,7 @@ export function createCharacter(
     arm.rotation.z = side * 0.14;
     if (pushesCart) {
       hand.name = side < 0 ? 'CartHandL' : 'CartHandR';
-      const reach = new Vector3(
-        side * 0.075,
-        PUSH_CART.handleY * PUSH_CART.scale,
-        PUSH_CART.offset + PUSH_CART.handleZ * PUSH_CART.scale,
-      ).sub(arm.position);
-      arm.scale.y = reach.length() / 0.151;
-      arm.quaternion.setFromUnitVectors(new Vector3(0, -1, 0), reach.normalize());
+      poseCartArm(arm, side, true);
     }
     arms.push(arm);
   }
@@ -445,6 +514,18 @@ export function createCharacter(
       if (pushesCart) return;
       (handMotion ??= new ReachMotion()).request(action);
     },
+    setCartPose(pushing) {
+      if (!pushesCart || cartPose === pushing) return;
+      cartPose = pushing;
+      const bend = pushing ? Math.acos(0.203 / 0.224) : 0;
+      for (let i = 0; i < arms.length; i++) {
+        poseCartArm(arms[i], i ? 1 : -1, pushing);
+        limbs[i].rotation.x = -bend;
+        knees[i].rotation.x = 2 * bend;
+        feet[i].rotation.x = -bend;
+      }
+      body.position.y = 0;
+    },
     setRegularApron(color) {
       if (color !== null && !regularApron) {
         regularApron = at(body, roundedBox(0.138, 0.183, 0.022, 0.01, color), 0, 0.325, 0.069);
@@ -464,7 +545,7 @@ export function createCharacter(
       );
       group.rotation.y += turn * (1 - Math.exp(-delta * 18));
       const stride = moving ? Math.sin(time * 0.012) : 0;
-      if (pushesCart) {
+      if (cartPose) {
         if (!clipActive) {
           const bend = Math.acos(0.203 / 0.224);
           limbs[0].rotation.x = -bend + stride * 0.32;

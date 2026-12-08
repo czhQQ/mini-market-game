@@ -19,6 +19,7 @@ export class FarmingSystem {
   update(deltaMs: number): void {
     if (!Number.isFinite(deltaMs) || deltaMs <= 0) return;
     for (const product of PRODUCTS) {
+      if (product.id === 'fish') continue;
       for (const plot of this.state.farms[product.id].plots.slice(
         0,
         plotCount(this.state, product.id),

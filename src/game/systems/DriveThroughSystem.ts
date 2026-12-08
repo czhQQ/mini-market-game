@@ -5,6 +5,7 @@ import { EconomySystem } from './EconomySystem';
 import { distance } from './CustomerSystem';
 import { InventorySystem } from './InventorySystem';
 import { awardSaleXp } from './ProgressionSystem';
+import { DriveRunnerSystem } from './DriveRunnerSystem';
 
 const VEHICLE_COLORS = [0xe7775e, 0x5f9fc4, 0xe4b84d, 0x8c73ae, 0x62a276];
 
@@ -34,13 +35,15 @@ function moveX(order: DriveThroughOrder, target: number, deltaMs: number): boole
 export class DriveThroughSystem {
   private nextId: number;
   private activeId: number | null = null;
+  private readonly runner: DriveRunnerSystem;
 
   constructor(
     private readonly state: GameState,
-    private readonly inventory: InventorySystem,
+    inventory: InventorySystem,
     private readonly economy: EconomySystem,
     private readonly emit: (event: GameEvent) => void = () => {},
   ) {
+    this.runner = new DriveRunnerSystem(state, inventory, emit);
     this.nextId = Math.max(
       1,
       state.driveThroughServed + 1,
@@ -82,14 +85,12 @@ export class DriveThroughSystem {
     const id = PRODUCTS.find(
       (product) =>
         driveThroughRemaining(order, product.id) > 0 &&
-        ((manual && this.state.inventory[product.id] > 0) ||
-          (this.state.upgrades.driveRunner > 0 && this.state.shelves[product.id] > 0)),
+        ((manual && this.canLoadManually(order, product.id)) ||
+          this.runner.canUnload(order, product.id)),
     )?.id;
     if (!id) return false;
-    if (manual && this.state.inventory[id] > 0) this.state.inventory[id] -= 1;
-    else if (this.state.upgrades.driveRunner > 0 && this.inventory.takeFromShelf(id, 1)) {
-      // The dedicated runner serves only this window and takes exactly one requested item.
-    } else return false;
+    if (manual && this.canLoadManually(order, id)) this.state.inventory[id] -= 1;
+    else if (!this.runner.takeAtWindow(order, id)) return false;
     order.delivered[id] += 1;
     const product = productById(id)!;
     this.emit({
@@ -98,6 +99,13 @@ export class DriveThroughSystem {
       ...GAME_CONFIG.driveThroughWindow,
     });
     return true;
+  }
+
+  private canLoadManually(order: DriveThroughOrder, product: ProductId): boolean {
+    return (
+      this.state.inventory[product] > 0 &&
+      driveThroughRemaining(order, product) > this.runner.carriedFor(order, product)
+    );
   }
 
   private updateService(order: DriveThroughOrder, deltaMs: number): void {
@@ -120,8 +128,7 @@ export class DriveThroughSystem {
       const canSupply = PRODUCTS.some(
         ({ id }) =>
           driveThroughRemaining(order, id) > 0 &&
-          ((manual && this.state.inventory[id] > 0) ||
-            (this.state.upgrades.driveRunner > 0 && this.state.shelves[id] > 0)),
+          ((manual && this.canLoadManually(order, id)) || this.runner.canUnload(order, id)),
       );
       if (!canSupply) {
         this.state.driveThroughHandoffProgress = 0;
@@ -178,6 +185,7 @@ export class DriveThroughSystem {
 
   update(deltaMs: number): void {
     if (this.state.upgrades.driveThrough < 1) {
+      this.state.driveRunner.moving = false;
       this.state.driveThroughSpawnElapsed = 0;
       this.state.driveThroughHandoffProgress = 0;
       this.state.driveThroughCheckoutProgress = 0;
@@ -205,6 +213,12 @@ export class DriveThroughSystem {
       this.state.driveThroughHandoffProgress = 0;
       this.state.driveThroughCheckoutProgress = 0;
     }
+    this.runner.update(
+      deltaMs,
+      active?.x === GAME_CONFIG.driveThroughVehicleSpot.x && active.state === 'WAITING_FOR_ITEMS'
+        ? active
+        : null,
+    );
     if (active?.x === GAME_CONFIG.driveThroughVehicleSpot.x) this.updateService(active, deltaMs);
     for (const order of this.state.driveThroughOrders) {
       if (order.state === 'LEAVING') moveX(order, GAME_CONFIG.driveThroughExitX, deltaMs);

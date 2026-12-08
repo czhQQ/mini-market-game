@@ -14,6 +14,7 @@ const paths: Record<string, string> = {
   manage:
     '<path d="M3 9h18v12H3V9Zm-1 0 3-6h14l3 6M8 21v-7h5v7M2 9a3 3 0 0 0 5 2 3 3 0 0 0 5 0 3 3 0 0 0 5 0 3 3 0 0 0 5-2"/>',
   shelf: '<path d="M4 3v18M20 3v18M3 10h18M3 19h18M8 4h4v6H8V4Zm6 9h4v6h-4v-6Z"/>',
+  fish: '<path d="M3 12c3-5 8-7 13-3l5-3v12l-5-3c-5 4-10 2-13-3Z"/><path d="M8 11.9h.1"/>',
   worker: '<circle cx="12" cy="7" r="4"/><path d="M4 21v-3a8 8 0 0 1 16 0v3M8 14v7m8-7v7"/>',
   heart: '<path d="M12 21 3 12a6 6 0 0 1 9-8 6 6 0 0 1 9 8l-9 9Z"/>',
   coin: '<circle cx="12" cy="12" r="9"/><path d="M15 8h-5a2 2 0 0 0 0 4h4a2 2 0 0 1 0 4H9m3-11v14"/>',
@@ -46,6 +47,7 @@ export function productIcon(id: string): string {
     tomato:
       '<ellipse cx="12" cy="14" rx="9" ry="8" fill="#e76850"/><path d="m12 9-6-4 5 1 2-4 1 5 5-1-5 4" fill="#4a8657"/><ellipse cx="8" cy="13" rx="2" ry="3" fill="#fba08d"/>',
     egg: '<path d="M20 15c0 5-3.5 7-8 7s-8-2-8-7C4 9 8 2 12 2s8 7 8 13Z" fill="#e1c38d"/><path d="M16 14c0 4-2 6-6 6-3 0-4-2-4-5C6 10 9 4 12 4s4 6 4 10Z" fill="#fff1d3"/>',
+    fish: '<path d="M2 12c4-6 9-7 14-3l6-3v12l-6-3c-5 4-10 3-14-3Z" fill="#48999b"/><path d="M3 12c4 1 7 2 13 0v3c-5 4-10 3-13-3Z" fill="#abd5c2"/><circle cx="7" cy="11" r="1.15" fill="#284948"/><path d="M11 9c1-.5 2-.5 3 0" fill="none" stroke="#d1ece0" stroke-width="1.4" stroke-linecap="round"/>',
     corn: '<path d="M7 15C3 11 2 11 2 11c0 8 4 11 10 11s10-5 10-11c-4 1-6 4-7 6" fill="#7b9f52"/><ellipse cx="12" cy="10" rx="5" ry="9" fill="#efc54f"/><path d="M10 4v12m4-12v12M8 7h8m-8 4h8m-8 4h8" stroke="#ffe38b" stroke-width="1.4"/>',
     coffee:
       '<ellipse cx="12" cy="12" rx="7" ry="10" transform="rotate(35 12 12)" fill="#875540"/><path d="M16 4c-7 4-2 10-9 16" fill="none" stroke="#c49472" stroke-width="2.5" stroke-linecap="round"/><path d="M7 7 5 11" stroke="#ac7955" stroke-width="2" stroke-linecap="round"/>',

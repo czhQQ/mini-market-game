@@ -32,9 +32,9 @@ export const officeCopy: Array<[string, string, string]> = [
     'أضف أربع خانات لكل رف عند مستويات اللاعب ٣ و١٠ و٢٠ و٣٠ و٤٠. الحد الأقصى: ٨ صفوف و٣٢ قطعة. يبقى مخزونك الحالي محفوظًا.',
   ],
   [
-    'Start with 3 carts and buy one more at a time. After 10 carts, unlock another every two player levels from level 20. Reach 50 carts at player level 98.',
-    'بە ٣ عەرەبانە دەست پێ بکە و هەر جارە یەکێکی تر بکڕە. دوای ١٠ عەرەبانە، لە ئاستی ٢٠ەوە هەر دوو ئاست یەکێکی تر دەکرێتەوە. لە ئاستی ٩٨دا دەگەیتە ٥٠ عەرەبانە.',
-    'ابدأ بثلاث عربات واشترِ عربة واحدة في كل مرة. بعد ١٠ عربات، تُفتح عربة أخرى كل مستويين بدءًا من المستوى ٢٠. تصل إلى ٥٠ عربة عند المستوى ٩٨.',
+    'Start with 3 carts. Unlock carts 11 and 12 at player levels 13 and 15. Carts are ready to use again as soon as shoppers return them.',
+    'بە ٣ عەرەبانە دەست پێ بکە. عەرەبانەکانی ١١ و ١٢ لە ئاستەکانی ١٣ و ١٥ دەکرێنەوە. کاتێک کڕیار عەرەبانەکە دەگەڕێنێتەوە، کڕیاری دواتر دەتوانێت بەکاری بهێنێت.',
+    'ابدأ بثلاث عربات. تُفتح العربتان ١١ و١٢ عند المستويين ١٣ و١٥. تصبح العربة متاحة للمتسوق التالي بمجرد إعادتها.',
   ],
   [
     'Twenty production-speed upgrades. The first four add 20% each; later tiers add 6% each. Applies to every processor.',
@@ -82,9 +82,33 @@ export const officeCopy: Array<[string, string, string]> = [
     'عشرون مستوى لصراف خدمة السيارات. يضيف كل مستوى تدريب ٧٪ لسرعة الدفع. تنتظر النقود حتى تجمعها أنت أو المحاسب.',
   ],
   [
-    'Add one shopping cart per purchase, up to 50 with player-level unlocks',
-    'بە هەر کڕینێک عەرەبانەیەک زیاد بکە، تا ٥٠ بە پێی ئاستی یاریزان',
-    'أضف عربة لكل شراء، حتى ٥٠ حسب مستوى اللاعب',
+    'Add one cart per purchase. Shop growth unlocks more carts sooner, up to 50.',
+    'بە هەر کڕینێک عەرەبانەیەک زیاد بکە. بە گەشەی دووکان عەرەبانەی زیاتر زووتر دەکرێتەوە، تا ٥٠ دانە.',
+    'أضف عربة لكل شراء. يفتح توسع المتجر عربات إضافية في وقت أبكر، حتى ٥٠ عربة.',
+  ],
+  ['Checkout 3', 'کاشێری ٣', 'صندوق الدفع ٣'],
+  ['Third checkout', 'کاشێری سێیەم', 'صندوق الدفع الثالث'],
+  [
+    'Add a third staffed checkout with its own cash pile.',
+    'کاشێری سێیەم زیاد بکە بە کارمەند و کۆمەڵە پارەی جیاواز.',
+    'أضف صندوق دفع ثالثًا بموظف وكومة نقود مستقلة.',
+  ],
+  ['3 staffed checkouts', '٣ کاشێری کارمەنددار', '٣ صناديق دفع بموظفين'],
+  ['Third cashier + cash pile', 'کاشێری سێیەم و کۆمەڵە پارە', 'أمين صندوق ثالث وكومة نقود'],
+  [
+    'Unlocks at level 12 after hiring your first cashier. The second cashier serves the same queue and has a separate cash pile.',
+    'دوای دامەزراندنی کاشێری یەکەم لە ئاستی ١٢ دەکرێتەوە. کاشێری دووەم هەمان ڕیز خزمەت دەکات و کۆمەڵە پارەی جیاوازی هەیە.',
+    'يُفتح عند المستوى ١٢ بعد توظيف أمين الصندوق الأول. يخدم أمين الصندوق الثاني الصف نفسه وله كومة نقود مستقلة.',
+  ],
+  [
+    'Unlocks at level 18 after opening the second checkout. The third cashier serves the same queue and has a separate cash pile.',
+    'دوای کردنەوەی کاشێری دووەم لە ئاستی ١٨ دەکرێتەوە. کاشێری سێیەم هەمان ڕیز خزمەت دەکات و کۆمەڵە پارەی جیاوازی هەیە.',
+    'يُفتح عند المستوى ١٨ بعد فتح صندوق الدفع الثاني. يخدم أمين الصندوق الثالث الصف نفسه وله كومة نقود مستقلة.',
+  ],
+  [
+    'More checkouts or faster cashiers shorten the queue. New checkouts unlock at levels 12 and 18.',
+    'کاشێری زیاتر یان خێراتر ڕیزەکە کورتر دەکات. کاشێری نوێ لە ئاستەکانی ١٢ و ١٨ دەکرێتەوە.',
+    'تقصّر صناديق الدفع الإضافية أو الأمناء الأسرع الصف. تُفتح صناديق جديدة عند المستويين ١٢ و١٨.',
   ],
   [
     'Hire up to 20 helpers as your player level grows',

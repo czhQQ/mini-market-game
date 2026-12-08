@@ -1,4 +1,5 @@
 import type { Vec2 } from '../types';
+import { rotatedGameFrameClass } from '../../platform/input';
 
 /** Fixed thumbstick on touch screens, or a floating stick when dragging the world. */
 export class MobileControls {
@@ -8,6 +9,7 @@ export class MobileControls {
   private readonly knob: HTMLElement;
   private readonly events = new AbortController();
   private floating = false;
+  private rotated = false;
   private captureTarget: HTMLElement | null = null;
 
   constructor(
@@ -22,14 +24,19 @@ export class MobileControls {
       surface?.focus({ preventScroll: true });
       this.pointer = event.pointerId;
       this.floating = floating;
+      this.rotated = document.documentElement.classList.contains(rotatedGameFrameClass);
       this.captureTarget = event.currentTarget as HTMLElement;
       this.captureTarget.setPointerCapture(event.pointerId);
       if (floating) {
-        const parent = element.parentElement!.getBoundingClientRect();
+        const frame = element.parentElement!;
+        const bounds = frame.getBoundingClientRect();
+        // Invert the stage's clockwise quarter turn to position the stick in the layout.
+        const localX = this.rotated ? event.clientY - bounds.top : event.clientX - bounds.left;
+        const localY = this.rotated ? bounds.right - event.clientX : event.clientY - bounds.top;
         element.classList.add('dragging-surface');
         element.style.display = 'flex';
-        element.style.left = `${Math.max(0, Math.min(parent.width - element.clientWidth, event.clientX - parent.left - element.clientWidth / 2))}px`;
-        element.style.top = `${Math.max(0, Math.min(parent.height - element.clientHeight, event.clientY - parent.top - element.clientHeight / 2))}px`;
+        element.style.left = `${Math.max(0, Math.min(frame.clientWidth - element.clientWidth, localX - element.clientWidth / 2))}px`;
+        element.style.top = `${Math.max(0, Math.min(frame.clientHeight - element.clientHeight, localY - element.clientHeight / 2))}px`;
       }
       const box = element.getBoundingClientRect();
       this.center = { x: box.left + box.width / 2, y: box.top + box.height / 2 };
@@ -79,8 +86,10 @@ export class MobileControls {
   private move(event: PointerEvent): void {
     if (event.pointerId !== this.pointer) return;
     event.preventDefault();
-    const dx = event.clientX - this.center.x;
-    const dy = event.clientY - this.center.y;
+    const clientX = event.clientX - this.center.x;
+    const clientY = event.clientY - this.center.y;
+    const dx = this.rotated ? clientY : clientX;
+    const dy = this.rotated ? -clientX : clientY;
     const radius = this.element.clientWidth * 0.3;
     const distance = Math.hypot(dx, dy);
     const scale = Math.min(1, radius / (distance || 1));

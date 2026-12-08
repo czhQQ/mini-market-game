@@ -1,8 +1,10 @@
+import { FISH_BANK, FISH_BATCH_SIZE } from '../data/fishery';
 import { shelfStandSpot } from '../data/standSpots';
 import { GAME_CONFIG } from '../data/gameConfig';
 import { MACHINES } from '../data/machines';
 import { FARM_PRODUCTS, plotCount, plotPosition, productById } from '../data/products';
 import type { GameEvent, GameState, MachineId, ProductId, Vec2, WorkerData } from '../types';
+import type { FisherySystem } from './FisherySystem';
 import { InventorySystem, itemCount } from './InventorySystem';
 import { MachineSystem } from './MachineSystem';
 import { walkRoute, vaultAccessAllows } from './Navigation';
@@ -13,6 +15,9 @@ export const helperSpeedMultiplier = (level: number): number =>
   1.1 ** Math.min(9, Math.max(0, level)) * 1.025 ** Math.max(0, level - 9);
 export const helperSpeed = (state: GameState): number =>
   GAME_CONFIG.helperBaseSpeed * helperSpeedMultiplier(state.upgrades.helperSpeed);
+
+const isFishFocus = (worker: WorkerData): boolean =>
+  worker.priority === 'fish' || worker.priority === 'fish-fry';
 
 interface Job {
   task: Exclude<WorkerData['task'], 'idle'>;
@@ -32,6 +37,7 @@ export class WorkerSystem {
     private readonly inventory: InventorySystem,
     private readonly machines: MachineSystem,
     private readonly emit: (event: GameEvent) => void = () => {},
+    private readonly fishery?: FisherySystem,
   ) {}
 
   private shelfRoom(id: ProductId, actor: WorkerData): number {
@@ -81,6 +87,7 @@ export class WorkerSystem {
   }
 
   private harvestJob(worker: WorkerData, id: ProductId, machine?: MachineId): Job | null {
+    if (id === 'fish' && !isFishFocus(worker)) return null;
     const count = plotCount(this.state, id);
     const needed = machine ? this.machineRoom(machine, worker) : this.shelfRoom(id, worker);
     if (!count || needed <= 0) return null;
@@ -110,6 +117,26 @@ export class WorkerSystem {
       };
     }
     return null;
+  }
+
+  private canBuyFishFry(worker: WorkerData): boolean {
+    return (
+      worker.priority === 'fish-fry' &&
+      this.fishery?.canBuyFry() === true &&
+      this.shelfRoom('fish', worker) - worker.basket.fish >= FISH_BATCH_SIZE
+    );
+  }
+
+  private fishFryJob(worker: WorkerData): Job | null {
+    if (!this.canBuyFishFry(worker)) return null;
+    if (
+      this.state.workers.some(
+        (other) =>
+          other.id !== worker.id && other.task === 'buy-fry' && other.priority === 'fish-fry',
+      )
+    )
+      return null;
+    return { task: 'buy-fry', product: 'fish', target: FISH_BANK };
   }
 
   private collectJob(worker: WorkerData, id: MachineId): Job | null {
@@ -191,14 +218,16 @@ export class WorkerSystem {
     ];
     if (priority !== 'balanced') {
       const preferred =
-        priority === 'machines'
-          ? [
-              ...MACHINES.map((m) => () => this.collectJob(worker, m.id)),
-              ...MACHINES.map((m) => () => this.harvestJob(worker, m.input, m.id)),
-            ]
-          : priority === 'shelves'
-            ? urgent.flatMap((c) => productJobs(c.targetProduct))
-            : productJobs(priority);
+        priority === 'fish-fry'
+          ? [...productJobs('fish'), () => this.fishFryJob(worker)]
+          : priority === 'machines'
+            ? [
+                ...MACHINES.map((m) => () => this.collectJob(worker, m.id)),
+                ...MACHINES.map((m) => () => this.harvestJob(worker, m.input, m.id)),
+              ]
+            : priority === 'shelves'
+              ? urgent.flatMap((c) => productJobs(c.targetProduct))
+              : productJobs(priority);
       for (const choose of preferred) {
         const job = choose();
         if (job) return job;
@@ -272,7 +301,16 @@ export class WorkerSystem {
     const capacity = helperCapacity(this.state);
     let moved = 0;
     const task = worker.task;
-    if (task === 'harvest') {
+    if (task === 'buy-fry') {
+      if (this.canBuyFishFry(worker) && this.fishery?.buyFryForWorker(worker))
+        this.emit({
+          type: 'notice',
+          text: 'Fish fry added.',
+          x: worker.x,
+          y: worker.y,
+          saveImmediately: true,
+        });
+    } else if (task === 'harvest') {
       const needed = worker.machine
         ? this.machineRoom(worker.machine, worker)
         : this.shelfRoom(product, worker);
@@ -311,6 +349,10 @@ export class WorkerSystem {
         x: worker.x,
         y: worker.y,
       });
+    this.finishJob(worker);
+  }
+
+  private finishJob(worker: WorkerData): void {
     worker.task = 'idle';
     worker.path = [];
     worker.actionElapsed = 0;
@@ -325,6 +367,11 @@ export class WorkerSystem {
       remaining -= step;
       for (const worker of this.state.workers) {
         if (worker.id === this.state.security.guardId) continue;
+        if (
+          (worker.task === 'buy-fry' && worker.priority !== 'fish-fry') ||
+          (worker.task === 'harvest' && worker.product === 'fish' && !isFishFocus(worker))
+        )
+          this.finishJob(worker);
         if (worker.task === 'idle') {
           const job = this.chooseJob(worker);
           if (!job) continue;

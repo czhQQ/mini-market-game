@@ -1,5 +1,7 @@
 import { VAULT_DOOR, VAULT_RESTRICTED, type VaultAccess } from '../data/office';
+import { avaHandoffUnlocked } from '../data/avaOrders';
 import { GAME_CONFIG } from '../data/gameConfig';
+import { fisheryUnlocked } from '../data/fishery';
 import { MACHINES } from '../data/machines';
 import { crossesRect, worldSolids } from '../data/worldLayout';
 import type { Rect } from '../data/worldLayout';
@@ -13,9 +15,14 @@ function graph(state: GameState, access: VaultAccess) {
   const key = [
     state.upgrades.expansion,
     state.upgrades.secondCashier,
+    state.upgrades.thirdCashier,
     state.upgrades.driveThrough,
     state.upgrades.strawberryBeds > 0,
     state.upgrades.wheatPlots > 0,
+    fisheryUnlocked(state),
+    avaHandoffUnlocked(state),
+    state.career.avaOrders.displayPurchased,
+    state.comboDisplay.purchased,
     ...MACHINES.map(({ upgrade }) => state.upgrades[upgrade] > 0),
   ].join(':');
   if (key !== topologyKey) {

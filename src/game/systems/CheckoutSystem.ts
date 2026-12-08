@@ -1,12 +1,25 @@
 import { GAME_CONFIG } from '../data/gameConfig';
+import {
+  EXTRA_CHECKOUTS,
+  PRIMARY_CHECKOUT,
+  extraCheckoutFor,
+  type CheckoutLane,
+} from '../data/checkouts';
+import { breakfastComboPremium } from '../data/comboDisplay';
 import { PRODUCTS, emptyItems } from '../data/products';
 import type { CustomerData, GameEvent, GameState } from '../types';
-import { distance, orderedQueue } from './CustomerSystem';
+import {
+  atExtraCheckout,
+  distance,
+  orderedQueue,
+  routeToExtraCheckout,
+  withinCheckoutReach,
+} from './CustomerSystem';
 import { EconomySystem } from './EconomySystem';
 import { checkoutDuration } from '../data/upgrades';
 import { awardSaleXp } from './ProgressionSystem';
 import { itemCount } from './InventorySystem';
-import { exitRoute, walkRoute } from './Navigation';
+import { exitRoute } from './Navigation';
 
 export class CheckoutSystem {
   constructor(
@@ -16,65 +29,67 @@ export class CheckoutSystem {
   ) {}
 
   update(deltaMs: number): void {
-    this.serve(orderedQueue(this.state)[0], deltaMs, false);
-    if (!this.state.upgrades.secondCashier) return;
-    const second = this.state.customers.find((customer) =>
-      ['MOVING_TO_SECOND_CHECKOUT', 'SECOND_QUEUEING', 'SECOND_PAYING'].includes(customer.state),
-    );
-    this.serve(second, deltaMs, true);
-    if (second) return;
-    const queue = orderedQueue(this.state);
+    this.serve(orderedQueue(this.state)[0], deltaMs, PRIMARY_CHECKOUT);
     const primaryCanWork =
       this.state.cashier ||
       distance(this.state.player, GAME_CONFIG.cashierSpot) <= GAME_CONFIG.interactionRadius;
-    const candidate = queue[primaryCanWork ? 1 : 0];
-    if (!candidate || candidate.state !== 'QUEUEING' || candidate.path.length) return;
-    candidate.state = 'MOVING_TO_SECOND_CHECKOUT';
-    candidate.path = walkRoute(this.state, candidate, GAME_CONFIG.secondQueueStart);
+    for (const lane of EXTRA_CHECKOUTS) {
+      if (!this.state.upgrades[lane.upgrade]) continue;
+      const customer = this.state.customers.find((entry) => extraCheckoutFor(entry.state) === lane);
+      this.serve(customer, deltaMs, lane);
+      if (customer) continue;
+      const candidate = orderedQueue(this.state)[primaryCanWork ? 1 : 0];
+      if (!candidate || candidate.state === 'PAYING') continue;
+      const route = routeToExtraCheckout(this.state, candidate, lane);
+      if (!route.length) continue;
+      candidate.state = lane.moving;
+      candidate.path = route;
+    }
   }
 
-  private serve(customer: CustomerData | undefined, deltaMs: number, second: boolean): void {
-    const point = second ? GAME_CONFIG.secondQueueStart : GAME_CONFIG.queueStart;
-    const counter = second ? GAME_CONFIG.secondCheckout : GAME_CONFIG.checkout;
-    const id = second ? 'second' : 'store';
-    const progress = second ? 'secondCheckoutProgress' : 'checkoutProgress';
-    const queueState = second ? 'SECOND_QUEUEING' : 'QUEUEING';
-    const payingState = second ? 'SECOND_PAYING' : 'PAYING';
+  private serve(customer: CustomerData | undefined, deltaMs: number, lane: CheckoutLane): void {
+    const { id, position, cashier, progress, queueing, paying } = lane;
+    const staffed = lane.id !== 'store' || this.state.cashier;
     const ready =
       customer &&
-      [queueState, payingState].includes(customer.state) &&
-      distance(customer, point) < 3;
+      (customer.state === queueing || customer.state === paying) &&
+      (lane.id === 'store'
+        ? withinCheckoutReach(this.state, customer)
+        : atExtraCheckout(customer, lane));
     if (
       !ready ||
-      (!second &&
-        !this.state.cashier &&
-        distance(this.state.player, GAME_CONFIG.cashierSpot) > GAME_CONFIG.interactionRadius)
+      (!staffed && distance(this.state.player, cashier) > GAME_CONFIG.interactionRadius)
     ) {
       this.state[progress] = 0;
-      if (customer?.state === payingState) customer.state = queueState;
+      if (customer?.state === paying) customer.state = queueing;
       return;
     }
-    const amount = PRODUCTS.reduce(
-      (sum, product) => sum + customer.basket[product.id] * product.sellingPrice,
-      0,
-    );
+    const items = itemCount(customer.basket);
+    const combo =
+      this.state.comboDisplay.purchased &&
+      customer.breakfastCombo &&
+      customer.basket.egg > 0 &&
+      customer.basket.bread > 0 &&
+      (customer.breakfastAddOn === 'collected'
+        ? items > 2
+        : !customer.breakfastAddOn && items === 2);
+    const amount =
+      PRODUCTS.reduce(
+        (sum, product) => sum + customer.basket[product.id] * product.sellingPrice,
+        0,
+      ) + (combo ? breakfastComboPremium() : 0);
     if (!this.economy.canDeposit(id, amount)) {
       this.state[progress] = 0;
-      customer.state = queueState;
+      customer.state = queueing;
       return;
     }
-    customer.state = payingState;
+    customer.state = paying;
     this.state[progress] += deltaMs;
     if (this.state[progress] < checkoutDuration(this.state)) return;
     if (!this.economy.deposit(id, amount)) return;
     this.state.totalServed += 1;
-    if (
-      (second || this.state.cashier) &&
-      distance(
-        this.state.player,
-        second ? GAME_CONFIG.secondCashierSpot : GAME_CONFIG.cashierSpot,
-      ) > GAME_CONFIG.interactionRadius
-    ) {
+    if (combo) this.state.comboDisplay.sold += 1;
+    if (staffed && distance(this.state.player, cashier) > GAME_CONFIG.interactionRadius) {
       this.state.career.cashierAwaySales++;
       if (this.state.career.cashierAwaySales >= 2) this.state.career.cashierStockLesson = false;
       if (this.state.career.cashierAwaySales === 2)
@@ -84,20 +99,16 @@ export class CheckoutSystem {
           ...this.state.player,
         });
     }
-    const earnedXp = awardSaleXp(
-      this.state,
-      itemCount(customer.basket),
-      this.emit,
-      customer.basket,
-      customer.regularId,
-    );
+    const earnedXp = awardSaleXp(this.state, items, this.emit, customer.basket, customer.regularId);
     this.state.tutorialStep = Math.max(this.state.tutorialStep, 5);
     this.state[progress] = 0;
     customer.state = 'LEAVING';
     customer.waitTime = 0;
     customer.basket = emptyItems();
+    delete customer.breakfastCombo;
+    delete customer.breakfastAddOn;
     customer.path = exitRoute(this.state, customer);
-    this.emit({ type: 'checkout', text: `$${amount} stacked · +${earnedXp} XP`, ...counter });
+    this.emit({ type: 'checkout', text: `$${amount} stacked · +${earnedXp} XP`, ...position });
     this.emit({ type: 'checkout', text: 'Thank you!', x: customer.x, y: customer.y });
   }
 }

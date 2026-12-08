@@ -11,6 +11,7 @@ import {
 } from 'three';
 import type { Scene } from 'three';
 import { GAME_CONFIG } from '../../data/gameConfig';
+import { FISH_BANK, FISH_TANK, fisheryUnlocked } from '../../data/fishery';
 import {
   PRODUCTS,
   plotCount,
@@ -33,13 +34,16 @@ import type {
   MachineId,
   ProductDefinition,
   ProductId,
+  ShopStyle,
   Vec2,
 } from '../../types';
 import { createChicken, createCow, createProduce } from '../Models';
 import { addMarketProp, marketInstances } from '../MarketArt';
 import { itemCount } from '../../systems/InventorySystem';
+import { SHOP_THEME_PALETTES } from '../shopThemes';
 import { block, disc, label, material, PALETTE as C, ring, sphere } from './WorldKit';
 import type { WorldLabel } from './WorldKit';
+import { FisheryDisplays } from './FisheryDisplays';
 
 const point = (x: number, y: number, height = 0) =>
   new Vector3((x - 640) / 100, height, (y - 390) / 100);
@@ -94,6 +98,11 @@ export class StoreDisplays {
   private readonly products = new Map<ProductId, ProductVisual>();
   private readonly machines = new Map<MachineId, MachineVisual>();
   private readonly yards: { floor: Group; product: ProductDefinition }[] = [];
+  private fishery?: { displays: FisheryDisplays; bank: StandVisual; tank: StandVisual };
+  private readonly shelfPanels = material(C.cream).clone();
+  private readonly shelfTrim = material(C.green).clone();
+  private shopStyle: ShopStyle = 'classic';
+  private stockBackground = '#168a65';
   private compactLabels = false;
 
   constructor(private readonly scene: Scene) {
@@ -108,11 +117,45 @@ export class StoreDisplays {
   }
 
   update(state: GameState, time: number): void {
+    if (state.career.style !== this.shopStyle) {
+      this.shopStyle = state.career.style;
+      const colors = SHOP_THEME_PALETTES[this.shopStyle];
+      this.shelfPanels.color.setHex(colors.shelfPanel);
+      this.shelfTrim.color.setHex(colors.shelf);
+      this.stockBackground =
+        this.shopStyle === 'classic' ? '#168a65' : `#${colors.trim.toString(16)}`;
+    }
     const playerHasRoom = itemCount(state.inventory) < state.inventoryCapacity;
     this.yards.forEach(({ floor, product }) => {
       floor.visible = shelfBuilt(state, product);
     });
+    const seafood = fisheryUnlocked(state);
+    if (seafood && !this.fishery) {
+      this.fishery = {
+        displays: new FisheryDisplays(this.scene),
+        bank: this.createStand('fishery-bank', FISH_BANK),
+        tank: this.createStand('fishery-tank', shelfStandSpot(productById('fish')!)),
+      };
+    }
+    if (this.fishery) {
+      this.fishery.displays.update(state, time, seafood);
+      this.updateStand(
+        this.fishery.bank,
+        seafood && state.farms.fish.ready > 0 && playerHasRoom,
+        state.player,
+        FISH_BANK,
+        55,
+      );
+      this.updateStand(
+        this.fishery.tank,
+        seafood && state.inventory.fish > 0 && state.shelves.fish < state.shelfCapacities.fish,
+        state.player,
+        FISH_TANK,
+        GAME_CONFIG.interactionRadius,
+      );
+    }
     PRODUCTS.forEach((product) => {
+      if (product.id === 'fish') return;
       const areaOpen = shelfBuilt(state, product);
       if (!this.products.has(product.id)) {
         if (!areaOpen) return;
@@ -142,7 +185,7 @@ export class StoreDisplays {
       visual.count.setText(
         unlocked ? `${state.shelves[product.id]}/${state.shelfCapacities[product.id]}` : 'LOCKED',
         unlocked ? '#ffffff' : '#59675e',
-        unlocked ? '#168a65' : '#f0f2e6',
+        unlocked ? this.stockBackground : '#f0f2e6',
       );
       if (visual.farmSign) visual.farmSign.visible = areaOpen && !this.compactLabels;
       const owned = plotCount(state, product.id);
@@ -270,12 +313,14 @@ export class StoreDisplays {
     shelf.rotation.y = facing === 'east' ? Math.PI / 2 : facing === 'west' ? -Math.PI / 2 : 0;
     this.scene.add(shelf);
     const stand = this.createStand(`shelf-${product.id}`, shelfStandSpot(product));
-    if (!addMarketProp(shelf, 'shelf_base')) block(shelf, 0, 0.14, 0, 1.46, 0.2, 0.72, C.green);
+    if (!addMarketProp(shelf, 'shelf_base'))
+      block(shelf, 0, 0.14, 0, 1.46, 0.2, 0.72, C.green).material = this.shelfTrim;
     const back = block(shelf, 0, 0.54, -0.4, 1.44, 0.9, 0.075, C.cream);
     const header = block(shelf, 0, 1.14, -0.4, 1.44, 0.28, 0.075, C.cream);
     const sides = [-0.68, 0.68].map((x) =>
       block(shelf, x, 0.49, -0.015, 0.075, 0.84, 0.81, C.cream),
     );
+    for (const panel of [back, header, ...sides]) panel.material = this.shelfPanels;
     if (kind !== 'pantry') {
       block(
         shelf,
@@ -343,7 +388,7 @@ export class StoreDisplays {
     stockPlate.position.set(0, 0.28, 0.53);
     stockPlate.rotation.x = facing ? -Math.PI / 3 : -0.55;
     shelf.add(stockPlate);
-    block(stockPlate, 0, 0, 0, 0.85, 0.28, 0.025, C.green);
+    block(stockPlate, 0, 0, 0, 0.85, 0.28, 0.025, C.green).material = this.shelfTrim;
     const count = label(stockPlate, '0/12', 0.76, 0.25, {
       id: `shelf:${product.id}:count`,
       kind: 'status',

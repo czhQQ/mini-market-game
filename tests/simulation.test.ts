@@ -2,15 +2,23 @@ import { shelfStandSpot } from '../src/game/data/standSpots';
 import { describe, expect, it } from 'vitest';
 import { GAME_CONFIG } from '../src/game/data/gameConfig';
 import { PRODUCTS, emptyItems } from '../src/game/data/products';
-import { cartCapacity } from '../src/game/data/upgrades';
+import { cartCapacity, xpForLevel } from '../src/game/data/upgrades';
+import { availableCartCount, hasReturnedCart } from '../src/game/data/carts';
 import { CheckoutSystem } from '../src/game/systems/CheckoutSystem';
-import { queuePosition, remainingCustomerNeed } from '../src/game/systems/CustomerSystem';
+import {
+  distance,
+  orderedQueue,
+  queuePosition,
+  remainingCustomerNeed,
+} from '../src/game/systems/CustomerSystem';
 import { EconomySystem } from '../src/game/systems/EconomySystem';
 import { FarmingSystem } from '../src/game/systems/FarmingSystem';
 import { GameEngine } from '../src/game/systems/GameEngine';
 import { InventorySystem, itemCount } from '../src/game/systems/InventorySystem';
-import { createInitialState, SaveSystem } from '../src/game/systems/SaveSystem';
-import type { CustomerData, SaveRepository } from '../src/game/types';
+import { clearWalk } from '../src/game/systems/Navigation';
+import { createInitialState, SaveSystem, validateSave } from '../src/game/systems/SaveSystem';
+import { applyUpgradeEffects } from '../src/game/systems/UpgradeSystem';
+import type { CustomerData, SaveRepository, Vec2 } from '../src/game/types';
 import { collectTakings } from './helpers/collectCash';
 
 const advance = (engine: GameEngine, milliseconds: number) => {
@@ -44,11 +52,16 @@ const buyer = (id = 1): CustomerData => ({
 });
 
 describe('economy and capacity invariants', () => {
-  it('starts with no money and useful harvests for the first minute', () => {
+  it('starts with full starter plots and empty shelves', () => {
     const state = createInitialState();
     expect(state.money).toBe(0);
-    expect(state.farms.tomato.ready).toBe(3);
-    expect(state.farms.egg.ready).toBe(2);
+    for (const product of ['tomato', 'egg'] as const) {
+      const farm = state.farms[product];
+      expect(farm.ready).toBe(GAME_CONFIG.farmCapacity);
+      expect(farm.plots[0]).toEqual({ ready: GAME_CONFIG.farmCapacity, elapsed: 0 });
+      expect(farm.plots.slice(1).every((plot) => plot.ready === 0)).toBe(true);
+    }
+    expect(state.shelves).toEqual(emptyItems());
     expect(state.unlockedProducts).toEqual(['tomato', 'egg']);
   });
 
@@ -107,14 +120,21 @@ describe('economy and capacity invariants', () => {
 describe('production and player interaction', () => {
   it('grows each unlocked crop at its configured interval and respects field capacity', () => {
     const state = createInitialState();
+    state.farms.tomato.plots[0].ready = 0;
+    state.farms.egg.plots[0].ready = 0;
     const farming = new FarmingSystem(state);
-    farming.update(2999);
-    expect(state.farms.tomato.ready).toBe(3);
+    farming.update(3999);
+    expect(state.farms.egg.ready).toBe(0);
     farming.update(1);
-    expect(state.farms.tomato.ready).toBe(6);
-    expect(state.farms.egg.ready).toBe(2);
-    farming.update(1000);
-    expect(state.farms.egg.ready).toBe(3);
+    expect(state.farms.egg.ready).toBe(1);
+    farming.update(999);
+    expect(state.farms.tomato.ready).toBe(0);
+    farming.update(1);
+    expect(state.farms.tomato.ready).toBe(1);
+    farming.update(5000);
+    expect(state.farms.tomato.ready).toBe(2);
+    farming.update(5000);
+    expect(state.farms.tomato.ready).toBe(3);
     farming.update(100000);
     expect(state.farms.tomato.ready).toBe(GAME_CONFIG.farmCapacity);
     expect(state.farms.egg.ready).toBe(GAME_CONFIG.farmCapacity);
@@ -127,6 +147,7 @@ describe('production and player interaction', () => {
     advance(engine, 1000);
     expect(engine.state.inventory.tomato).toBe(3);
     expect(engine.state.totalHarvested).toBe(3);
+    expect(engine.state.farms.tomato.ready).toBe(GAME_CONFIG.farmCapacity - 3);
     engine.state.player = shelfStandSpot(PRODUCTS[0], 55);
     advance(engine, 1000);
     expect(engine.state.inventory.tomato).toBe(0);
@@ -261,6 +282,10 @@ describe('upgrades', () => {
     expect(engine.state.cashier).toBe(true);
     expect(engine.state.unlockedProducts).toContain('corn');
     expect(engine.state.farms.corn.ready).toBe(0);
+    engine.farming.update(4999);
+    expect(engine.state.farms.corn.ready).toBe(0);
+    engine.farming.update(1);
+    expect(engine.state.farms.corn.ready).toBe(1);
     engine.farming.update(5000);
     expect(engine.state.farms.corn.ready).toBe(2);
     expect(engine.state.tutorialStep).toBe(6);
@@ -304,19 +329,156 @@ describe('customers and checkout', () => {
     expect(state.customers[0].path.at(-1)).toEqual(GAME_CONFIG.customerExit);
   });
 
-  it('starts with three carts and adds one concurrent shopper per cart upgrade', () => {
+  it('starts with three carts and adds one cart reservation per cart upgrade', () => {
     const engine = new GameEngine();
     engine.state.shelves.tomato = 12;
     engine.state.shelves.egg = 12;
     advance(engine, 40_000);
     expect(cartCapacity(engine.state)).toBe(3);
-    expect(engine.state.customers).toHaveLength(3);
+    expect(availableCartCount(engine.state)).toBe(0);
     engine.economy.earn(125);
     expect(engine.purchaseUpgrade('carts')).toBe(true);
     expect(cartCapacity(engine.state)).toBe(4);
     advance(engine, 5_000);
-    expect(engine.state.customers).toHaveLength(4);
+    expect(availableCartCount(engine.state)).toBe(0);
   });
+
+  it('frees a cart at the return stop and keeps the shopper walking after a save', () => {
+    const state = createInitialState();
+    state.elapsed = GAME_CONFIG.customerSpawnInterval - 1;
+    Object.assign(state.shelves, { tomato: 12, egg: 12 });
+    state.customers = [
+      {
+        ...buyer(),
+        id: 1,
+        ...GAME_CONFIG.cartStation,
+        x: GAME_CONFIG.cartStation.x - 4,
+        state: 'LEAVING',
+        basket: emptyItems(),
+        path: [{ ...GAME_CONFIG.cartStation }, { ...GAME_CONFIG.customerExit }],
+      },
+      { ...buyer(), id: 2 },
+      { ...buyer(), id: 3 },
+    ];
+    const engine = new GameEngine(state);
+    const departing = engine.state.customers[0];
+    engine.customers.update(10);
+    expect(hasReturnedCart(departing)).toBe(false);
+    expect(availableCartCount(engine.state)).toBe(0);
+    expect(engine.state.customers).toHaveLength(3);
+    engine.customers.update(5);
+    expect(hasReturnedCart(departing)).toBe(true);
+    expect(availableCartCount(engine.state)).toBe(1);
+    expect(departing.path).toEqual([GAME_CONFIG.customerExit]);
+    const restored = new GameEngine(validateSave(engine.snapshot())!);
+    expect(availableCartCount(restored.state)).toBe(1);
+    const x = restored.state.customers[0].x;
+    restored.customers.update(GAME_CONFIG.customerSpawnInterval);
+    expect(restored.state.customers.find((customer) => customer.id === 1)!.x).toBeLessThan(x);
+    expect(restored.state.customers).toHaveLength(4);
+    expect(availableCartCount(restored.state)).toBe(0);
+  });
+
+  it.each([1, 2, 3])(
+    'gets twenty natural borrowers through %i checkouts and back to the cart rack',
+    (checkoutCount) => {
+      const fleet = 20;
+      const state = createInitialState();
+      state.totalServed = 300;
+      state.xp = xpForLevel(45);
+      state.money = 1_000_000;
+      state.tutorialStep = 6;
+      state.player = { x: 200, y: 450 };
+      Object.assign(state.upgrades, {
+        carts: fleet - GAME_CONFIG.customerStartCarts,
+        expansion: 4,
+        customers: 10,
+        corn: 1,
+        pasteMachine: 1,
+        coffeeMachine: 1,
+        dairyMachine: 1,
+        grillMachine: 1,
+        strawberryBeds: 1,
+        wheatPlots: 1,
+        jamKettle: 1,
+        breadOven: 1,
+        juicePress: 1,
+        shelf: 2,
+        seafood: 1,
+      });
+      applyUpgradeEffects(state);
+      let engine = new GameEngine(validateSave(state)!);
+      expect(cartCapacity(engine.state)).toBe(fleet);
+      expect(availableCartCount(engine.state)).toBe(fleet);
+
+      const frontDoorAndRack = [
+        GAME_CONFIG.entrance,
+        GAME_CONFIG.entranceOutside,
+        GAME_CONFIG.cartStation,
+      ];
+      const verifyPath = (customer: CustomerData, stops: Vec2[]) => {
+        expect(customer.path).toEqual(expect.arrayContaining(stops));
+        for (const [index, end] of customer.path.entries())
+          expect(clearWalk(engine.state, customer.path[index - 1] ?? customer, end)).toBe(true);
+      };
+      const borrowed = new Set<number>();
+      for (
+        let elapsed = 0;
+        elapsed < 90_000 && orderedQueue(engine.state).length < fleet;
+        elapsed += 50
+      ) {
+        for (const id of engine.state.unlockedProducts)
+          engine.state.shelves[id] = engine.state.shelfCapacities[id];
+        advance(engine, 50);
+        for (const customer of engine.state.customers) {
+          if (borrowed.has(customer.id)) continue;
+          expect(customer.state).toBe('ENTERING');
+          verifyPath(customer, frontDoorAndRack);
+          borrowed.add(customer.id);
+        }
+      }
+      expect(borrowed.size).toBe(fleet);
+      expect(availableCartCount(engine.state)).toBe(0);
+      expect(orderedQueue(engine.state)).toHaveLength(fleet);
+
+      for (let level = 0; level < 8; level++) expect(engine.purchaseUpgrade('cashier')).toBe(true);
+      if (checkoutCount >= 2) expect(engine.purchaseUpgrade('secondCashier')).toBe(true);
+      if (checkoutCount === 3) expect(engine.purchaseUpgrade('thirdCashier')).toBe(true);
+      engine = new GameEngine(validateSave(engine.snapshot())!);
+      const paid = new Set<number>();
+      const returned = new Set<number>();
+      let peakInUse = 0;
+      for (let elapsed = 0; elapsed < 60_000 && returned.size < fleet; elapsed += 50) {
+        advance(engine, 50);
+        const customers = engine.state.customers;
+        peakInUse = Math.max(
+          peakInUse,
+          customers.filter((customer) => !hasReturnedCart(customer)).length,
+        );
+        for (const customer of customers) {
+          if (!borrowed.has(customer.id) || customer.state !== 'LEAVING') continue;
+          if (!paid.has(customer.id)) {
+            expect(customer.unhappy).not.toBe(true);
+            expect(customer.basket).toEqual(emptyItems());
+            verifyPath(customer, frontDoorAndRack);
+            paid.add(customer.id);
+          }
+          if (hasReturnedCart(customer) && !returned.has(customer.id)) {
+            expect(distance(customer, GAME_CONFIG.cartStation)).toBeLessThanOrEqual(
+              (GAME_CONFIG.customerSpeed * GAME_CONFIG.customerExteriorSpeedMultiplier) / 20,
+            );
+            returned.add(customer.id);
+          }
+        }
+      }
+      expect(peakInUse).toBe(fleet);
+      expect(paid).toEqual(borrowed);
+      expect(returned).toEqual(borrowed);
+      expect(engine.state.cashStacks.store.amount).toBeGreaterThan(0);
+      if (checkoutCount >= 2) expect(engine.state.cashStacks.second.amount).toBeGreaterThan(0);
+      if (checkoutCount === 3) expect(engine.state.cashStacks.third.amount).toBeGreaterThan(0);
+    },
+  );
 
   it('keeps goods unpaid until a player serves for one second, then pays exactly once', () => {
     const state = createInitialState();
@@ -493,13 +655,16 @@ describe('save integrity and recovery', () => {
     const engine = new GameEngine();
     const snapshot = engine.snapshot();
     snapshot.farms.tomato.ready = 0;
+    snapshot.farms.tomato.plots[0].ready = 0;
     snapshot.player.x = 900;
-    expect(engine.state.farms.tomato.ready).toBe(3);
+    expect(engine.state.farms.tomato.ready).toBe(GAME_CONFIG.farmCapacity);
     expect(engine.state.player.x).toBe(GAME_CONFIG.playerStart.x);
     const repository = new MemoryRepository();
     const saves = new SaveSystem(repository);
-    saves.save(engine.state);
+    saves.save(snapshot);
+    expect(saves.load().farms.tomato.ready).toBe(0);
     expect(saves.reset()).toBe(true);
     expect(repository.value).toBeNull();
+    expect(saves.load().farms.tomato.ready).toBe(GAME_CONFIG.farmCapacity);
   });
 });

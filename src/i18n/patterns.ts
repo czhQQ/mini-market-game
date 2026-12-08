@@ -49,6 +49,20 @@ export const textArguments: Record<string, number[]> = {
 };
 export const soraniPatterns: Array<[string, string]> = [
   ...officePatterns.map(([key, ckb]): [string, string] => [key, ckb]),
+  ['In basket: {0}', 'لە سەبەتەدا: {0}'],
+  ['Basket space: {0}', 'شوێنی بەتاڵی سەبەتە: {0}'],
+  ['Fish ready in {0}s', 'ماسییەکان دوای {0} چرکە ئامادە دەبن'],
+  ['{0} fish ready to net', '{0} ماسی ئامادەی گرتنن'],
+  ['Tank stock: {0}/{1}', 'ژمارەی ماسیی قاپ: {0}/{1}'],
+  ['Buy {0} fish', '{0} ماسی بکڕە'],
+  ['Retail price: ${0} per fish', 'نرخی فرۆشتن: ${0} بۆ هەر ماسییەک'],
+  ['${0} per batch for {1} fish (${2} each)', '${0} بۆ {1} ماسی، هەر یەکەیان ${2}'],
+  [
+    'Grow time: {0}s. Stand at the pond to net them.',
+    'لە {0} چرکەدا گەورە دەبن. لە لای حەوزەکە بوەستە تا بیانگریت.',
+  ],
+  ['Wholesale price: ${0} per fish', 'نرخی کڕین: ${0} بۆ هەر ماسییەک'],
+  ['Need {0} more basket spaces', '{0} شوێنی زیاتر لە سەبەتەدا پێویستە'],
   [
     'Orders served while you were away: {0}',
     'ژمارەی داواکارییە تەواوکراوەکان کاتێک لە کاشێر دوور بوویت: {0}',
@@ -198,6 +212,11 @@ export const soraniPatterns: Array<[string, string]> = [
   ['${0} lifetime earnings', '${0} کۆی داهات'],
   ['Helper {0} focus', 'پێشینەی کاری یاریدەدەری {0}'],
   ['Keep the {0} shelf supplied.', 'ڕەفی {0} پڕ ڕابگرە.'],
+  ['Raise perch · ${0}/batch', 'پەروەردەی ماسیی پێرچ · ${0} بۆ هەر جارێک'],
+  [
+    'Buy fry only when the pond is empty and the live fish tank needs at least {0} fish. Grow for {1}s, then net and stock the fish.',
+    'تەنها کاتێک ماسیی بچووک بکڕە کە حەوزەکە بەتاڵ بێت و قاپەکە پێویستی بە لانیکەم {0} ماسی بێت. دوای {1} چرکە ماسییەکان بگرە و بیخە قاپەکەوە.',
+  ],
   ['{0} helper allocation', 'دابەشکردنی یاریدەدەر بۆ {0}'],
   ['{0} fresh shelf target', 'ئامانجی ڕەفی بەرهەمی تازە بۆ {0}'],
   ['{0} batch strategy', 'شێوازی بەرهەمهێنانی {0}'],

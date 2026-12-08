@@ -22,7 +22,12 @@ export const machineStandSpot = (machine: MachineDefinition): Vec2 => ({
 });
 
 /** Compact waiting pockets keep shoppers out of the next aisle. */
-export const customerShelfSpot = (product: ProductDefinition, index: number): Vec2 => ({
-  x: product.shelf.x + [0, -25, 25, -50, 50, -75, 75, -100, 100, 125][Math.max(0, index) % 10],
-  y: product.shelf.y + 75 + Math.floor(Math.max(0, index) / 10) * 22,
-});
+export function customerShelfSpot(product: ProductDefinition, index: number): Vec2 {
+  const slot = Math.max(0, index);
+  // The north side of the tank is clear of both checkout queues.
+  const side = product.id === 'fish' ? -1 : 1;
+  return {
+    x: product.shelf.x + [0, -25, 25, -50, 50, -75, 75, -100, 100, 125][slot % 10],
+    y: product.shelf.y + side * (75 + Math.floor(slot / 10) * 22),
+  };
+}

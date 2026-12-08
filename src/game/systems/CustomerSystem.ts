@@ -1,7 +1,15 @@
 import { customerShelfSpot } from '../data/standSpots';
+import {
+  SECOND_CHECKOUT,
+  THIRD_CHECKOUT,
+  extraCheckoutFor,
+  type ExtraCheckout,
+} from '../data/checkouts';
+import { breakfastComboStandSpot, breakfastComboStock } from '../data/comboDisplay';
 import { GAME_CONFIG } from '../data/gameConfig';
+import { customerArrivalInterval, marketFeaturedProducts } from '../data/marketRhythm';
 import { emptyItems, productById } from '../data/products';
-import { cartCapacity } from '../data/upgrades';
+import { availableCartCount } from '../data/carts';
 import { REGULARS } from '../data/career';
 import type { CustomerData, GameState, ProductId, Vec2 } from '../types';
 import { InventorySystem, itemCount } from './InventorySystem';
@@ -11,8 +19,38 @@ const COLORS = [0x739ebd, 0xe58b71, 0xa78bb7, 0xe7bd67, 0x78a68f, 0xd599ae];
 export const distance = (a: Vec2, b: Vec2): number => Math.hypot(a.x - b.x, a.y - b.y);
 export const isInQueue = (customer: CustomerData): boolean =>
   ['MOVING_TO_CHECKOUT', 'QUEUEING', 'PAYING'].includes(customer.state);
+export const isUsingSecondCheckout = (customer: CustomerData): boolean =>
+  extraCheckoutFor(customer.state) === SECOND_CHECKOUT;
+export const atSecondCheckout = (position: Vec2): boolean =>
+  distance(position, GAME_CONFIG.secondQueueStart) < 3;
+export const isUsingThirdCheckout = (customer: CustomerData): boolean =>
+  extraCheckoutFor(customer.state) === THIRD_CHECKOUT;
+export const atThirdCheckout = (position: Vec2): boolean =>
+  distance(position, GAME_CONFIG.thirdQueueStart) < 3;
+export const atExtraCheckout = (position: Vec2, lane: ExtraCheckout): boolean =>
+  distance(position, lane.queueStart) < 3;
+export function routeToExtraCheckout(
+  state: GameState,
+  position: Vec2,
+  lane: ExtraCheckout,
+): Vec2[] {
+  if (lane.id === 'second') return walkRoute(state, position, lane.queueStart);
+  // The third till's approach crosses the south aisle, clear of the customer paying at till 2.
+  const approach = { x: lane.queueStart.x, y: lane.queueStart.y + 60 };
+  const approachRoute = walkRoute(state, position, approach);
+  const finalRoute = walkRoute(state, approach, lane.queueStart);
+  return approachRoute.length && finalRoute.length ? [...approachRoute, ...finalRoute] : [];
+}
 export const orderedQueue = (state: GameState): CustomerData[] =>
   state.customers.filter(isInQueue).sort((a, b) => (a.queueOrder ?? a.id) - (b.queueOrder ?? b.id));
+export function withinCheckoutReach(state: GameState, position: Vec2): boolean {
+  const distanceToCheckout = distance(position, GAME_CONFIG.queueStart);
+  return (
+    distanceToCheckout < 3 ||
+    (distanceToCheckout < GAME_CONFIG.queueSpacing &&
+      clearWalk(state, position, GAME_CONFIG.queueStart))
+  );
+}
 export const remainingCustomerNeed = (customer: CustomerData): number =>
   Math.max(
     0,
@@ -25,11 +63,12 @@ export function queuePosition(index: number): Vec2 {
   const safe = Math.max(0, Math.min(GAME_CONFIG.customerMax - 1, index));
   if (safe >= 15) {
     const n = safe - 15,
-      column = Math.floor(n / 4),
-      slot = n % 4;
+      column = Math.floor(n / 2),
+      slot = n % 2;
+    // Keep the overflow on the north side of the seafood tank and away from the tills.
     return {
-      x: GAME_CONFIG.queueStart.x - 100 + column * 72,
-      y: 725 - (column % 2 === 0 ? slot : 3 - slot) * GAME_CONFIG.queueSpacing,
+      x: GAME_CONFIG.queueStart.x - 100 + column * 40,
+      y: 680 - (column % 2 === 0 ? slot : 1 - slot) * GAME_CONFIG.queueSpacing,
     };
   }
   const column = Math.floor(safe / 5),
@@ -125,11 +164,12 @@ export class CustomerSystem {
     orderedQueue(state).forEach((customer, index) => this.queueIndices.set(customer.id, index));
   }
 
-  private shoppersFor(id: ProductId): CustomerData[] {
+  private shoppersFor(id: ProductId, breakfastCombo = false): CustomerData[] {
     return this.state.customers
       .filter(
         (customer) =>
           customer.targetProduct === id &&
+          Boolean(customer.breakfastCombo) === breakfastCombo &&
           ['ENTERING', 'MOVING_TO_SHELF', 'WAITING_FOR_PRODUCT'].includes(customer.state),
       )
       .sort((a, b) => a.id - b.id);
@@ -139,9 +179,13 @@ export class CustomerSystem {
     const product = productById(customer.targetProduct)!;
     const index = Math.max(
       0,
-      this.shoppersFor(product.id).findIndex((entry) => entry.id === customer.id),
+      this.shoppersFor(product.id, customer.breakfastCombo).findIndex(
+        (entry) => entry.id === customer.id,
+      ),
     );
-    return customerShelfSpot(product, index);
+    return customer.breakfastCombo
+      ? breakfastComboStandSpot(index)
+      : customerShelfSpot(product, index);
   }
 
   private routeToShelf(customer: CustomerData): void {
@@ -151,8 +195,10 @@ export class CustomerSystem {
   }
 
   private spawn(): void {
-    if (this.state.customers.length >= cartCapacity(this.state)) return;
-    const choices = this.state.unlockedProducts.filter((id) => this.shoppersFor(id).length < 3);
+    const spotsPerProduct = 3 + Math.min(2, this.state.upgrades.expansion);
+    const choices = this.state.unlockedProducts.filter(
+      (id) => this.shoppersFor(id).length < spotsPerProduct,
+    );
     if (!choices.length) return;
     const id = this.nextId++;
     const regulars = REGULARS.filter((entry) => choices.includes(entry.product));
@@ -162,14 +208,23 @@ export class CustomerSystem {
         : undefined;
     const available = choices.filter((product) => this.state.shelves[product] > 0);
     const targets = available.length && id % 4 !== 0 ? available : choices;
-    const basketCapacity = Math.min(6, 2 + this.state.upgrades.expansion);
+    // Use groups of nine so the usual six basket sizes all get featured shoppers.
+    const featuredPosition = id % 9;
+    const featuredChoices =
+      !regular && featuredPosition < 3
+        ? marketFeaturedProducts(this.state).filter((product) => available.includes(product))
+        : [];
+    const featured = featuredChoices.length
+      ? featuredChoices[(Math.floor(id / 9) * 3 + featuredPosition) % featuredChoices.length]
+      : undefined;
+    const normalCapacity = Math.min(6, 2 + this.state.upgrades.expansion);
     const customer: CustomerData = {
       id,
       ...GAME_CONFIG.customerSpawn,
       state: 'ENTERING',
-      targetProduct: regular?.product ?? targets[(id - 1) % targets.length],
-      targetQuantity: 1 + ((id - 1) % basketCapacity),
-      basketCapacity,
+      targetProduct: regular?.product ?? featured ?? targets[(id - 1) % targets.length],
+      targetQuantity: 1 + ((id - 1) % normalCapacity) + (featured ? 1 : 0),
+      basketCapacity: normalCapacity + (featured ? 1 : 0),
       ...(regular ? { regularId: regular.id } : {}),
       basket: emptyItems(),
       color: regular?.color ?? COLORS[(id - 1) % COLORS.length],
@@ -204,8 +259,26 @@ export class CustomerSystem {
     customer.waitTime = 0;
   }
 
+  private finishShopping(customer: CustomerData): void {
+    if (
+      !customer.regularId &&
+      customer.id % 4 === 1 &&
+      itemCount(customer.basket) > 0 &&
+      this.state.comboDisplay.purchased &&
+      breakfastComboStock(this.state) > 0 &&
+      this.shoppersFor('bread', true).length < 3
+    ) {
+      customer.breakfastCombo = true;
+      customer.breakfastAddOn = 'visiting';
+      customer.targetProduct = 'bread';
+      customer.targetQuantity = 1;
+      customer.waitTime = 0;
+      this.routeToShelf(customer);
+    } else this.joinCheckout(customer);
+  }
+
   private shop(customer: CustomerData, deltaMs: number): void {
-    const shoppers = this.shoppersFor(customer.targetProduct);
+    const shoppers = this.shoppersFor(customer.targetProduct, customer.breakfastCombo);
     const target = this.shelfPosition(customer);
     if (distance(customer, target) > 1) {
       customer.path = [target];
@@ -214,9 +287,34 @@ export class CustomerSystem {
     }
     // Only the shopper at the front can take stock; the others advance behind it.
     if (shoppers[0]?.id !== customer.id) return;
+    if (customer.breakfastCombo) {
+      const visitingForAddOn = customer.breakfastAddOn === 'visiting';
+      if (visitingForAddOn || !itemCount(customer.basket)) {
+        // The shelved ingredients can sell to another shopper on the way to the display.
+        if (breakfastComboStock(this.state) < 1) {
+          if (visitingForAddOn) {
+            this.joinCheckout(customer);
+            if (isInQueue(customer)) {
+              delete customer.breakfastCombo;
+              delete customer.breakfastAddOn;
+            }
+          } else {
+            delete customer.breakfastCombo;
+            customer.waitTime = 0;
+            this.routeToShelf(customer);
+          }
+          return;
+        }
+        customer.basket.egg += this.inventory.takeFromShelf('egg');
+        customer.basket.bread += this.inventory.takeFromShelf('bread');
+        if (visitingForAddOn) customer.breakfastAddOn = 'collected';
+      }
+      this.joinCheckout(customer);
+      return;
+    }
     const requested = remainingCustomerNeed(customer);
     if (!requested) {
-      this.joinCheckout(customer);
+      this.finishShopping(customer);
       return;
     }
     const taken = this.inventory.takeFromShelf(customer.targetProduct, requested);
@@ -234,7 +332,7 @@ export class CustomerSystem {
         customer.waitTime = 0;
         this.routeToShelf(customer);
       } else if (customer.waitTime > 6000 && itemCount(customer.basket) > 0)
-        this.joinCheckout(customer);
+        this.finishShopping(customer);
       return;
     }
     customer.basket[customer.targetProduct] += taken;
@@ -258,7 +356,7 @@ export class CustomerSystem {
       );
       customer.waitTime = 0;
       this.routeToShelf(customer);
-    } else this.joinCheckout(customer);
+    } else this.finishShopping(customer);
   }
 
   private yieldToEarlier(
@@ -344,14 +442,15 @@ export class CustomerSystem {
     return true;
   }
 
-  /** Find a physical route around a stationary crowd when local yielding has no exit. */
-  private routeAroundCrowd(customer: CustomerData, target: Vec2, queue: CustomerData[]): boolean {
+  /** Find a physical route to the till or a reachable spot near it when carts block the way. */
+  private routeAroundCrowd(customer: CustomerData, target: Vec2, queue: CustomerData[]): void {
     const obstacles = queue.filter((other) => other.id !== customer.id);
     const clear = (start: Vec2, end: Vec2): boolean =>
       obstacles.every((other) => distanceToSegment(other, start, end) >= 26) &&
       clearWalk(this.state, start, end);
-    if (!clear(target, target)) return false;
-    const nodes: Vec2[] = [{ x: customer.x, y: customer.y }, target];
+    const nodes: Vec2[] = [{ x: customer.x, y: customer.y }];
+    const exactDestination = clear(target, target) ? target : undefined;
+    if (exactDestination) nodes.push(exactDestination);
     const right = GAME_CONFIG.areaBounds[this.state.upgrades.expansion];
     // Eight points on a 30-unit circle leave every connecting chord outside the
     // 26-unit collision radius. Intersecting circles discard their inner points.
@@ -377,6 +476,7 @@ export class CustomerSystem {
     const previous = nodes.map(() => -1);
     const visited = new Set<number>();
     costs[0] = 0;
+    let destination = -1;
     while (visited.size < nodes.length) {
       let next = -1;
       for (let index = 0; index < nodes.length; index += 1)
@@ -386,13 +486,15 @@ export class CustomerSystem {
           (next < 0 || costs[index] < costs[next])
         )
           next = index;
-      if (next < 0) return false;
-      if (next === 1) {
-        const route: Vec2[] = [];
-        for (let index = 1; index !== 0; index = previous[index])
-          route.unshift({ ...nodes[index] });
-        customer.path = route;
-        return true;
+      if (next < 0) break;
+      const position = nodes[next];
+      if (position === exactDestination) {
+        destination = next;
+        break;
+      }
+      if (destination < 0 && withinCheckoutReach(this.state, position)) {
+        destination = next;
+        if (!exactDestination) break;
       }
       visited.add(next);
       for (let index = 0; index < nodes.length; index += 1) {
@@ -403,17 +505,18 @@ export class CustomerSystem {
         previous[index] = next;
       }
     }
-    return false;
+    if (destination < 0) return;
+    const route: Vec2[] = [];
+    for (let index = destination; index !== 0; index = previous[index])
+      route.unshift({ ...nodes[index] });
+    customer.path = route;
   }
 
   update(deltaMs: number): void {
-    const interval =
-      GAME_CONFIG.customerSpawnInterval /
-      (1 + this.state.upgrades.customers * 0.2) /
-      (this.state.rush.remainingMs ? 2 : 1);
+    const interval = customerArrivalInterval(this.state, GAME_CONFIG.customerSpawnInterval);
     this.spawnElapsed += deltaMs;
     if (this.spawnElapsed >= interval) {
-      if (this.state.customers.length < cartCapacity(this.state)) {
+      if (this.state.customers.length < GAME_CONFIG.customerMax && availableCartCount(this.state)) {
         this.spawnElapsed %= interval;
         this.spawn();
       } else this.spawnElapsed = interval;
@@ -424,12 +527,28 @@ export class CustomerSystem {
       ...this.state.customers.filter((entry) => !isInQueue(entry)),
     ]) {
       customer.waitTime += deltaMs;
-      if (customer.state === 'MOVING_TO_SECOND_CHECKOUT') {
-        move(customer, deltaMs);
-        if (!customer.path.length) customer.state = 'SECOND_QUEUEING';
+      const lane = extraCheckoutFor(customer.state);
+      if (lane) {
+        if (!this.state.upgrades[lane.upgrade]) {
+          customer.state = 'MOVING_TO_CHECKOUT';
+          customer.path = [];
+          continue;
+        }
+        const destination = customer.path.at(-1);
+        if (
+          !atExtraCheckout(customer, lane) &&
+          (customer.state !== lane.moving || !destination || !atExtraCheckout(destination, lane))
+        ) {
+          // A saved customer away from the till still needs a walking route.
+          customer.path = routeToExtraCheckout(this.state, customer, lane);
+          customer.state = customer.path.length ? lane.moving : 'MOVING_TO_CHECKOUT';
+        }
+        if (customer.state === lane.moving) {
+          move(customer, deltaMs);
+          if (!customer.path.length) customer.state = lane.queueing;
+        }
         continue;
       }
-      if (customer.state === 'SECOND_QUEUEING' || customer.state === 'SECOND_PAYING') continue;
       if (isInQueue(customer)) {
         const index = queue.findIndex((entry) => entry.id === customer.id);
         const target = queuePosition(index);
@@ -444,14 +563,21 @@ export class CustomerSystem {
           this.queueIndices.set(customer.id, index);
           customer.state = 'MOVING_TO_CHECKOUT';
         }
-        if (!customer.path.length && distance(customer, target) > 1) customer.path = [target];
+        const readyAtCheckout =
+          index === 0 &&
+          (customer.state === 'QUEUEING' || customer.state === 'PAYING') &&
+          withinCheckoutReach(this.state, customer);
+        if (!customer.path.length && !readyAtCheckout && distance(customer, target) > 1)
+          customer.path = [target];
         if (this.yieldToEarlier(customer, index, queue, deltaMs)) continue;
         // A yielding shopper may now be on the far side of a counter corner.
         // Rejoin the queue around the furniture, not diagonally through it.
         if (customer.path[0] && !clearWalk(this.state, customer, customer.path[0])) {
           const detour = walkRoute(this.state, customer, customer.path[0]);
-          if (!detour.length) continue;
-          customer.path = [...detour, ...customer.path.slice(1)];
+          customer.path = detour.length
+            ? [...detour, ...customer.path.slice(1)]
+            : walkRoute(this.state, customer, target);
+          if (!customer.path.length) continue;
         }
         const before = {
           x: customer.x,

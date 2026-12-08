@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { xpForLevel } from '../src/game/data/upgrades';
 
 test('purchased shelf rows are visible, capacity labels match stock, and upgrades survive reload', async ({
   page,
@@ -55,21 +56,52 @@ test('purchased shelf rows are visible, capacity labels match stock, and upgrade
   expect(await page.evaluate(() => window.__MARKET__.engine.state.upgrades.shelf)).toBe(3);
 });
 
-test('level 20 unlocks one extra cart and the mobile roadmap stays inside the screen', async ({
+test('levels 5 and 14 unlock 11 and 20 carts with a fitting mobile roadmap and rack', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('./?debug=true');
   await page.waitForFunction(() => window.__MARKET__?.ready);
-  await page.evaluate(() => {
-    const { engine } = window.__MARKET__;
-    engine.state.money = 100_000;
-    engine.state.upgrades.carts = 7;
-    engine.state.xp = 18_999;
-  });
+  const readRack = () =>
+    page.evaluate(() => {
+      const { engine, world } = window.__MARKET__;
+      engine.state.customers = [];
+      world.update(engine.state, 16, 0);
+      const station = world.scene.getObjectByName('cart-station')!;
+      const floor = station.getObjectByName('cart-parking-floor')!;
+      const carts = station.children.filter(
+        (object) => object.name.startsWith('cart-station:') && object.visible,
+      );
+      let count = '';
+      station.traverse((object) => {
+        if (object.userData.worldLabel?.id === 'store:carts:count')
+          count = object.userData.worldLabel.text;
+      });
+      return {
+        carts: carts.length,
+        rows: new Set(carts.map(({ position }) => position.z)).size,
+        count,
+        width: floor.scale.x,
+        depth: floor.scale.z,
+        back: station.position.z + floor.position.z - floor.scale.z / 2,
+        left: station.position.x + floor.position.x - floor.scale.x / 2,
+      };
+    });
+  const startingRack = await readRack();
+  expect(startingRack).toMatchObject({ carts: 3, count: 'CARTS 3/3' });
+  expect(startingRack.width).toBeGreaterThan(1.34);
+  await page.evaluate(
+    (xp) => {
+      const { engine } = window.__MARKET__;
+      engine.state.money = 1_000_000;
+      engine.state.upgrades.carts = 7;
+      engine.state.xp = xp;
+    },
+    xpForLevel(5) - 1,
+  );
   await page.locator('#manage-button').click();
   await expect(page.locator('#buy-carts')).toBeDisabled();
-  await expect(page.locator('[data-upgrade="carts"]')).toContainText('Requires player level 20');
+  await expect(page.locator('[data-upgrade="carts"]')).toContainText('Requires player level 5');
   await page.locator('#management-close').click();
   await page.evaluate(() => {
     window.__MARKET__.engine.state.xp++;
@@ -77,7 +109,7 @@ test('level 20 unlocks one extra cart and the mobile roadmap stays inside the sc
   await page.locator('#manage-button').click();
   await page.locator('#buy-carts').click();
   await expect(page.locator('[data-upgrade="carts"]')).toContainText('11 carts');
-  await expect(page.locator('[data-upgrade="carts"]')).toContainText('Requires player level 22');
+  await expect(page.locator('[data-upgrade="carts"]')).toContainText('Requires player level 6');
   await expect(page.locator('#buy-carts')).toBeDisabled();
   await page.locator('#management-tab-goals').click();
   await page.getByText('Player-level roadmap', { exact: true }).click();
@@ -89,14 +121,23 @@ test('level 20 unlocks one extra cart and the mobile roadmap stays inside the sc
       .evaluate((element) => element.scrollWidth <= element.clientWidth),
   ).toBe(true);
   await page.locator('#management-close').click();
-  const carts = await page.evaluate(() => {
-    const { engine, world } = window.__MARKET__;
-    engine.state.customers = [];
-    world.update(engine.state, 16, 0);
-    return world.scene
-      .getObjectByName('cart-station')!
-      .children.filter((object) => object.name.startsWith('cart-station:') && object.visible)
-      .length;
-  });
-  expect(carts).toBe(11);
+  await page.evaluate((xp) => {
+    const { engine } = window.__MARKET__;
+    engine.state.upgrades.carts = 16;
+    engine.state.xp = xp;
+  }, xpForLevel(14));
+  await page.locator('#manage-button').click();
+  await page.locator('#management-tab-store').click();
+  await page.locator('#buy-carts').click();
+  await expect(page.locator('[data-upgrade="carts"]')).toContainText('20 carts');
+  await expect(page.locator('#buy-carts')).toBeDisabled();
+  await page.locator('#management-close').click();
+  const rack = await readRack();
+  expect(rack).toMatchObject({ carts: 20, rows: 3, count: 'CARTS 20/20' });
+  expect(rack.width).toBeGreaterThan(startingRack.width);
+  expect(rack.depth).toBeCloseTo(0.82, 4);
+  expect(rack.depth).toBe(startingRack.depth);
+  expect(rack.back).toBeCloseTo(7.19, 4);
+  expect(rack.back).toBeCloseTo(startingRack.back, 4);
+  expect(rack.left).toBeGreaterThan(5.6);
 });

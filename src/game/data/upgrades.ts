@@ -2,6 +2,7 @@ import { PRODUCTS } from './products';
 import { MACHINES } from './machines';
 import { farmStandSpot, machineStandSpot } from './standSpots';
 import { GAME_CONFIG } from './gameConfig';
+import { FISH_TANK } from './fishery';
 import type { GameState, UpgradeDefinition, UpgradeId } from '../types';
 export const UPGRADES: UpgradeDefinition[] = [
   {
@@ -142,12 +143,12 @@ export const UPGRADES: UpgradeDefinition[] = [
   {
     id: 'carts',
     name: 'Shopping carts',
-    description: 'Add 1 cart per purchase; grow beyond 10 carts starting at player level 20',
+    description: 'Buy more shopping carts as your shop grows',
     cost: 125,
     costGrowth: 1.45,
     type: 'capacity',
     maxLevel: 12,
-    playerLevels: { 8: 20, 9: 22, 10: 24, 11: 26, 12: 28 },
+    playerLevels: { 8: 5, 9: 6, 10: 7, 11: 8, 12: 9 },
     position: { ...GAME_CONFIG.cartStation },
     icon: 'basket',
     category: 'store',
@@ -205,6 +206,21 @@ export const UPGRADES: UpgradeDefinition[] = [
     category: 'store',
   },
   {
+    id: 'seafood',
+    name: 'Seafood department',
+    description: 'Build a fish pond and a live fish tank',
+    cost: 2400,
+    costGrowth: 1,
+    type: 'area',
+    maxLevel: 1,
+    requires: { expansion: 4 },
+    playerLevels: { 1: 14 },
+    ordersRequired: { 1: 320 },
+    position: FISH_TANK,
+    icon: 'fish',
+    category: 'store',
+  },
+  {
     id: 'secondCashier',
     name: 'Second checkout',
     description:
@@ -213,16 +229,30 @@ export const UPGRADES: UpgradeDefinition[] = [
     costGrowth: 1,
     type: 'worker',
     maxLevel: 1,
-    playerLevels: { 1: 20 },
+    playerLevels: { 1: 12 },
     requires: { cashier: 1 },
     position: { ...GAME_CONFIG.secondCheckout },
     icon: 'worker',
     category: 'store',
   },
   {
+    id: 'thirdCashier',
+    name: 'Third checkout',
+    description: 'Add a third staffed checkout with its own cash pile.',
+    cost: 2500,
+    costGrowth: 1,
+    type: 'worker',
+    maxLevel: 1,
+    playerLevels: { 1: 18 },
+    requires: { secondCashier: 1 },
+    position: { ...GAME_CONFIG.thirdCheckout },
+    icon: 'worker',
+    category: 'store',
+  },
+  {
     id: 'tomatoPlots',
     name: 'Tomato plants',
-    description: 'Add one plant, up to 5; each grows 3 tomatoes / 3s',
+    description: 'Add one tomato plant',
     cost: 60,
     costGrowth: 1.35,
     type: 'plot',
@@ -248,7 +278,7 @@ export const UPGRADES: UpgradeDefinition[] = [
   {
     id: 'cornPlots',
     name: 'Corn plots',
-    description: 'Add one plot, up to 5; each grows 2 corn / 5s',
+    description: 'Add one corn plot',
     cost: 90,
     costGrowth: 1.35,
     type: 'plot',
@@ -262,7 +292,7 @@ export const UPGRADES: UpgradeDefinition[] = [
   {
     id: 'coffeePlots',
     name: 'Coffee plants',
-    description: 'Add one plant, up to 5; each grows 2 beans / 4s',
+    description: 'Add one coffee plant',
     cost: 110,
     costGrowth: 1.35,
     type: 'plot',
@@ -276,7 +306,7 @@ export const UPGRADES: UpgradeDefinition[] = [
   {
     id: 'carrotPlots',
     name: 'Carrot beds',
-    description: 'Add one bed, up to 8; each grows 1 carrot / 2s; prices rise 20%',
+    description: 'Add one carrot bed',
     cost: 60,
     costGrowth: 1.2,
     type: 'plot',
@@ -290,7 +320,7 @@ export const UPGRADES: UpgradeDefinition[] = [
   {
     id: 'cowPlots',
     name: 'Dairy cows',
-    description: 'Add one cow, up to 5; each gives 2 milk bottles / 5s',
+    description: 'Add one dairy cow',
     cost: 160,
     costGrowth: 1.35,
     type: 'plot',
@@ -436,7 +466,7 @@ export const UPGRADES: UpgradeDefinition[] = [
 const advanced: Partial<
   Record<UpgradeId, { max: number; previous: number; start: number; every: number }>
 > = {
-  carts: { max: 47, previous: 12, start: 30, every: 2 },
+  carts: { max: 47, previous: 12, start: 10, every: 1 },
   helpers: { max: 20, previous: 3, start: 15, every: 5 },
   accountant: { max: 30, previous: 1, start: 3, every: 2 },
   helperCapacity: { max: 29, previous: 4, start: 12, every: 3 },
@@ -457,11 +487,13 @@ for (const upgrade of UPGRADES) {
   upgrade.maxLevel = tier.max;
   if (upgrade.id === 'driveRunner' || upgrade.id === 'driveCashier') upgrade.costGrowth = 1.18;
   upgrade.playerLevels = { ...upgrade.playerLevels };
-  for (let n = tier.previous + 1; n <= tier.max; n++)
-    upgrade.playerLevels[n] = tier.start + (n - tier.previous - 1) * tier.every;
+  for (let n = tier.previous + 1; n <= tier.max; n++) {
+    const normalLevel = tier.start + (n - tier.previous - 1) * tier.every;
+    upgrade.playerLevels[n] = normalLevel + (upgrade.id === 'carts' ? Math.max(0, n - 25) : 0);
+  }
 }
 const descriptions: Partial<Record<UpgradeId, string>> = {
-  carts: 'Add one shopping cart per purchase, up to 50 with player-level unlocks',
+  carts: 'Add one cart per purchase. Shop growth unlocks more carts sooner, up to 50.',
   helpers: 'Hire up to 20 helpers as your player level grows',
   helperCapacity: 'Thirty carrying levels: 2 to 31 items per helper',
   helperSpeed: 'Thirty speed levels with steady improvements',
@@ -492,14 +524,39 @@ for (const upgrade of UPGRADES) {
 }
 export const upgradeById = (id: UpgradeId): UpgradeDefinition =>
   UPGRADES.find((entry) => entry.id === id)!;
+
+const laterPriceBands: Partial<Record<UpgradeId, { after: number; multiplier: number }>> = {
+  expansion: { after: 1, multiplier: 1.18 },
+  seafood: { after: 0, multiplier: 1.2 },
+  coffeeMachine: { after: 0, multiplier: 1.12 },
+  dairyMachine: { after: 0, multiplier: 1.18 },
+  breadOven: { after: 0, multiplier: 1.18 },
+  juicePress: { after: 0, multiplier: 1.18 },
+  helpers: { after: 1, multiplier: 1.12 },
+  helperCapacity: { after: 2, multiplier: 1.12 },
+  helperSpeed: { after: 3, multiplier: 1.12 },
+  cashier: { after: 2, multiplier: 1.15 },
+  customers: { after: 3, multiplier: 1.12 },
+  machineSpeed: { after: 2, multiplier: 1.15 },
+  inventory: { after: 3, multiplier: 1.12 },
+  shelf: { after: 1, multiplier: 1.12 },
+};
 export const upgradeCost = (state: GameState, id: UpgradeId): number => {
   const upgrade = upgradeById(id);
   const level = state.upgrades[id];
+  if (id === 'carts' && level >= 4) {
+    const base = upgrade.cost * upgrade.costGrowth ** 4;
+    const middleTiers = Math.min(level, 17) - 4;
+    return Math.ceil(base * 1.18 ** middleTiers * 1.12 ** Math.max(0, level - 17));
+  }
   const original = advanced[id]?.previous;
   const softStart = id === 'accountant' ? 5 : original;
-  if (softStart !== undefined && level >= softStart)
-    return Math.ceil(upgrade.cost * upgrade.costGrowth ** softStart * 1.12 ** (level - softStart));
-  return Math.ceil(upgrade.cost * upgrade.costGrowth ** level);
+  const baseCost =
+    softStart !== undefined && level >= softStart
+      ? upgrade.cost * upgrade.costGrowth ** softStart * 1.12 ** (level - softStart)
+      : upgrade.cost * upgrade.costGrowth ** level;
+  const priceBand = laterPriceBands[id];
+  return Math.ceil(baseCost * (priceBand && level >= priceBand.after ? priceBand.multiplier : 1));
 };
 export const upgradePrerequisitesMet = (state: GameState, id: UpgradeId): boolean =>
   Object.entries(upgradeById(id).requires ?? {}).every(

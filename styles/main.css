@@ -156,6 +156,27 @@ html[dir='rtl'] .backup-picker:focus-within {
   color: #304c39;
   font-size: 24px;
 }
+.fish-net-progress {
+  position: absolute;
+  z-index: 4;
+  width: 58px;
+  height: 9px;
+  overflow: hidden;
+  border: 2px solid #fff9dc;
+  border-radius: 8px;
+  background: #2e6856;
+  box-shadow: 0 2px 4px #23462f55;
+  transform: translate(-50%, 7px);
+  pointer-events: none;
+}
+.fish-net-progress > span {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: #f3d97a;
+  transform: scaleX(0);
+  transform-origin: left center;
+}
 .goal-guide small {
   background: #fffdf2ee;
   color: #304c39;
@@ -248,6 +269,475 @@ html[dir='rtl'] .backup-picker:focus-within {
 .contract-options [aria-pressed='true'] {
   box-shadow: inset 0 0 0 2px #168a65;
 }
+.ava-orders {
+  margin-bottom: 16px;
+  padding: 14px;
+  border: 1px solid #e1d8ba;
+  border-radius: 14px;
+  background: #faf3df;
+}
+.ava-orders h3,
+.ava-card-title h3,
+.ava-card h4 {
+  margin: 0;
+  color: #344f3a;
+}
+.ava-orders h3 > svg {
+  vertical-align: -3px;
+  color: #5c774d;
+}
+.ava-orders p {
+  margin: 5px 0;
+  color: #5e694b;
+}
+.ava-location {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin: 8px 0;
+  padding: 6px 8px;
+  border: 1px solid #cbd5b5;
+  border-radius: 9px;
+  background: #edf2df;
+}
+.ava-location > p {
+  margin: 0;
+  font-size: 12px;
+  color: #425b3f;
+}
+.ava-location > button {
+  flex: 0 0 auto;
+  margin-inline-start: 7px;
+  padding: 6px 10px;
+  font-size: 12px;
+}
+.ava-cards {
+  display: grid;
+  grid-gap: 8px;
+  margin: 10px 0;
+}
+.ava-card {
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid #e0d9c0;
+  border-radius: 11px;
+  background: #fffef7;
+}
+.ava-current {
+  border-color: #a6b989;
+}
+.ava-card-title {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.ava-amount {
+  margin-inline-start: 8px;
+  color: #34583e;
+  white-space: nowrap;
+}
+.ava-badge,
+.ava-fixture-icon {
+  display: inline-flex;
+  align-items: center;
+  color: #426748;
+}
+.ava-badge {
+  flex: 0 0 auto;
+  font-size: 11px;
+  font-weight: 700;
+}
+.ava-badge svg {
+  margin-inline-end: 3px;
+}
+.ava-display {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-gap: 8px;
+  align-items: center;
+}
+.ava-display p {
+  margin: 3px 0 0;
+  font-size: 11px;
+}
+.ava-fixture-icon {
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  color: #725334;
+  background: #f5e6cb;
+}
+.ava-orders button,
+.ava-reclaim-actions button {
+  min-height: 44px;
+}
+.ava-display > button {
+  flex: 0 0 auto;
+  padding: 5px 8px;
+  font-size: 12px;
+}
+.ava-display > button strong {
+  display: block;
+}
+.ava-combo {
+  margin-top: 8px;
+  border-color: #b9c8a1;
+  background: #f8faef;
+}
+.ava-combo-recipe,
+.ava-combo-stats,
+.ava-combo-footer {
+  display: flex;
+  align-items: center;
+  font-size: 12px;
+  margin-top: 8px;
+}
+.ava-combo-recipe > * + *,
+.ava-combo-stats > * + * {
+  margin-left: 6px;
+}
+.ava-combo-recipe svg {
+  width: 18px;
+  height: 18px;
+}
+.ava-combo p {
+  margin: 6px 0 0;
+}
+.ava-combo-footer {
+  justify-content: space-between;
+}
+.ava-combo-footer button {
+  flex-shrink: 0;
+  margin-left: 8px;
+  padding: 6px 8px;
+}
+.ava-handoff-feedback:empty {
+  display: none;
+}
+.game-dialog .ava-handoff-feedback {
+  margin: 0 0 10px;
+  color: #37654b;
+  font-weight: 700;
+}
+.ava-orders button:disabled,
+.ava-reclaim-actions button:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+.ava-goods {
+  display: grid;
+  grid-gap: 6px;
+  margin: 10px 0;
+  padding: 0;
+  list-style: none;
+}
+.game-dialog .ava-good {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-gap: 8px;
+  align-items: center;
+  margin: 0;
+  padding: 7px 9px;
+  border-radius: 8px;
+  background: #f4f5e9;
+}
+.ava-good-copy small,
+.ava-good-count small {
+  margin: 0;
+  color: #5c6a4f;
+}
+.ava-good-count {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+.ava-good-count.is-complete strong {
+  color: #287145;
+}
+.ava-order-timer {
+  color: #506847;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.ava-order-timer {
+  margin: 6px 8px 6px 0;
+  padding: 5px 8px;
+  border-radius: 6px;
+  background: #eaf0dc;
+  font-weight: 700;
+}
+.ava-handoff-dialog > .ava-order-timer,
+.ava-current > .ava-order-timer {
+  display: inline-block;
+}
+.ava-order-timer strong,
+.ava-handoff-button [data-ava-notice-clock] {
+  font-variant-numeric: tabular-nums;
+}
+.ava-expired {
+  border-color: #dfc6a6;
+}
+.ava-expired .ava-amount {
+  color: #954c2c;
+}
+.ava-reclaim-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 8px;
+}
+.manage-button.ava-handoff-button {
+  min-width: 0;
+  min-height: 44px;
+  max-width: 100%;
+  gap: 5px;
+  padding: 7px 8px;
+  background: #f8edcf;
+  color: #384f3a;
+  box-shadow: 0 3px 0 #6a562939;
+}
+.ava-handoff-button [data-ava-notice-label] {
+  white-space: nowrap;
+}
+.manage-button.ava-handoff-button:hover {
+  background: #f5e3b4;
+}
+.ava-handoff-button [data-ava-notice-clock] {
+  min-width: 2.8em;
+  margin-inline-start: 2px;
+  color: #355138;
+}
+.ava-order-timer.is-urgent,
+.manage-button.ava-handoff-button.is-urgent,
+.ava-handoff-button.is-urgent [data-ava-notice-clock] {
+  background: #f9e1cc;
+  color: #904323;
+}
+.fishery-panel {
+  margin-bottom: 16px;
+  padding: 13px;
+  border: 1px solid #c1dbce;
+  border-radius: 14px;
+  background: #edf6ef;
+}
+.fishery-panel h3,
+.fishery-supply-card h3 {
+  display: flex;
+  align-items: center;
+  margin: 0;
+  color: #28594e;
+}
+.fishery-panel h3 > svg,
+.fishery-supply-card h3 > svg {
+  flex-shrink: 0;
+  margin-inline-end: 7px;
+}
+.fishery-places {
+  display: grid;
+  grid-gap: 7px;
+  margin-top: 10px;
+}
+.fishery-place {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-gap: 8px;
+  align-items: center;
+  padding: 8px;
+  border-radius: 10px;
+  background: #fffdf6;
+}
+.fishery-place small {
+  margin-top: 2px;
+  color: #456b5c;
+  font-variant-numeric: tabular-nums;
+}
+.fishery-place > button {
+  min-height: 44px;
+  padding: 5px 8px;
+  font-size: 12px;
+}
+.fishery-balance {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  margin: 0 0 8px;
+  padding-bottom: 6px;
+  font-size: 13px;
+  color: #335e52;
+}
+.fishery-balance > span {
+  display: inline-flex;
+  align-items: center;
+  margin: 2px 8px 2px 0;
+}
+.fishery-balance svg {
+  margin-inline-end: 4px;
+}
+.fishery-supply-card {
+  margin-bottom: 10px;
+  padding: 12px;
+  border: 1px solid #c7ded3;
+  border-radius: 12px;
+  background: #f3f8f0;
+}
+.fishery-supply-card h3 {
+  font-size: 16px;
+}
+.fishery-supply-card .fishery-price {
+  display: block;
+  margin-top: 5px;
+  color: #28594e;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.fishery-supply-card .fishery-pond-status {
+  display: block;
+  margin: 5px 0 7px;
+  color: #3b6e60;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.game-dialog .fishery-supply-card p {
+  margin: 5px 0 7px;
+  color: #456c5c;
+}
+.game-dialog .fishery-supply-card small {
+  margin: 0 0 8px;
+  color: #456c5c;
+}
+.fishery-buy-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-gap: 7px;
+}
+.fishery-buy-option {
+  min-width: 0;
+}
+.game-dialog .fishery-supply-card .fishery-purchase-reason {
+  margin: 4px 0 0;
+  color: #765341;
+  font-size: 11px;
+  line-height: 1.45;
+}
+.fishery-market-tank {
+  margin-top: 9px;
+  color: #345f52;
+}
+.game-dialog .fishery-market-tank small {
+  margin: 2px 0 0;
+}
+.fishery-supply-card button {
+  width: 100%;
+  min-height: 44px;
+  padding: 7px;
+  font-size: 12px;
+}
+.fishery-supply-card button strong {
+  white-space: nowrap;
+}
+.fishery-supply-card button:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+.game-dialog .fishery-feedback {
+  margin: 7px 0 0;
+  color: #3b6e60;
+}
+.manage-button.fishery-supply-button {
+  min-width: 0;
+  min-height: 44px;
+  padding: 7px 11px;
+  background: #d9eee3;
+  color: #28594e;
+  box-shadow: 0 3px 0 #35675c33;
+}
+.manage-button.fishery-supply-button:hover {
+  background: #c5e3d5;
+}
+.theme-options {
+  display: grid;
+  grid-gap: 8px;
+  margin-top: 10px;
+}
+.theme-option {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr) 18px;
+  grid-gap: 10px;
+  align-items: center;
+  min-width: 0;
+  min-height: 58px;
+  padding: 8px 10px;
+  text-align: start;
+  background: #fffef7;
+}
+.theme-option[aria-pressed='true'] {
+  border-color: var(--theme-trim);
+  box-shadow: inset 0 0 0 1px var(--theme-trim);
+}
+.theme-option:enabled:hover {
+  border-color: var(--theme-trim);
+}
+.theme-option:disabled {
+  background: #f6f7ec;
+  cursor: default;
+}
+.theme-option-copy {
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+.theme-option-copy strong {
+  font-size: 13px;
+}
+.theme-option-copy small {
+  margin-top: 3px;
+}
+.theme-option > svg {
+  color: #526a4c;
+}
+.theme-swatch {
+  position: relative;
+  width: 48px;
+  height: 36px;
+  overflow: hidden;
+  border: 1px solid var(--theme-trim);
+  border-radius: 7px;
+  background: var(--theme-floor);
+}
+.theme-swatch::before,
+.theme-swatch::after {
+  position: absolute;
+  content: '';
+}
+.theme-swatch::before {
+  top: 5px;
+  right: 4px;
+  left: 4px;
+  height: 10px;
+  z-index: 1;
+  border: 1px solid var(--theme-trim);
+  border-radius: 3px 3px 2px 2px;
+  background: repeating-linear-gradient(
+    90deg,
+    var(--theme-awning) 0,
+    var(--theme-awning) 6px,
+    var(--theme-stripe) 6px,
+    var(--theme-stripe) 12px
+  );
+}
+.theme-swatch::after {
+  top: 14px;
+  bottom: 4px;
+  left: 50%;
+  width: 13px;
+  transform: translateX(-50%);
+  border: 2px solid var(--theme-trim);
+  border-radius: 2px 2px 0 0;
+  background: var(--theme-stripe);
+}
+@media (min-width: 740px) {
+  .theme-options {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
 .future-upgrades,
 .locked-upgrade {
   border: 1px solid #dce6cd;
@@ -265,6 +755,28 @@ html[dir='rtl'] .backup-picker:focus-within {
   display: block;
   font-weight: 400;
   margin-top: 6px;
+}
+.locked-upgrade .upgrade-preview-effect {
+  display: block;
+  margin-top: 2px;
+  color: #466748;
+  font-weight: 500;
+  line-height: 1.45;
+}
+.staff-plan-details {
+  margin: 12px 0;
+  padding: 9px 12px;
+  border: 1px solid #dae4cc;
+  border-radius: 12px;
+  background: #f3f6e7;
+}
+.staff-plan-details > summary {
+  min-height: 36px;
+  padding-top: 8px;
+  color: #385b40;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
 }
 .locked-upgrade .upgrade-card {
   border: 0;

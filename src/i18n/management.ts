@@ -30,6 +30,41 @@ export const managementCopy: Record<string, string> = {
   'Turn fresh ingredients into something more.': 'کەرەستە تازەکان بکە بە بەرهەمی نوێ.',
   'A little help makes a growing market easier.':
     'کەمێک یارمەتی، بەڕێوەبردنی مارکێتی گەشەکردوو ئاسانتر دەکات.',
+  'Seafood department': 'بەشی ماسی',
+  'Build a fish pond and a live fish tank': 'حەوزێکی ماسی و قاپێکی ماسیی زیندوو دروست بکە',
+  'Seafood department opened': 'بەشی ماسی کرایەوە',
+  'In Farms, mark the fish pond or the live fish tank.':
+    'لە بەشی کێڵگەکان حەوزی ماسی یان قاپی ماسیی زیندوو نیشانە بکە.',
+  'Fish pond': 'حەوزی ماسی',
+  'Live fish tank': 'قاپی ماسیی زیندوو',
+  'Empty pond': 'حەوزەکە بەتاڵە',
+  'Mark fish pond': 'حەوزەکە نیشانە بکە',
+  'Mark live fish tank': 'قاپەکە نیشانە بکە',
+  'Fishery supplies': 'کڕینی ماسی',
+  'Fish supplier': 'ماسیفرۆش',
+  'Buy fish fry': 'ماسیی بچووک بکڕە',
+  'Raise your own fish': 'خۆت ماسی بەخێو بکە',
+  'Buy grown fish': 'ماسیی گەورە بکڕە',
+  'Ready to stock or deliver immediately.': 'هەر ئێستا ئامادەی دانان لە قاپ یان ڕادەستکردنە.',
+  'This batch is still growing': 'ماسییە بچووکەکان هێشتا گەورە دەبن',
+  'Net the fish in the pond first': 'سەرەتا ماسییەکانی حەوزەکە بگرە',
+  'Move closer to the fish pond.': 'لە حەوزی ماسی نزیکتر ببەوە.',
+  Perch: 'ماسیی پێرچ',
+  'Net mature perch from the pond and stock the live fish tank. You buy the fry.':
+    'ماسییە گەورەبووەکانی حەوزەکە بگرە و قاپی ماسیی زیندوو پڕ بکە. تۆ ماسییە بچووکەکان دەکڕیت.',
+  'Perch are ready': 'ماسییەکان ئامادەن',
+  'Netting fish': 'ماسی دەگیرێت',
+  'Stand by the fish pond to net them.': 'لە لای حەوزی ماسی بوەستە تا بیانگریت.',
+  'Fish fry added.': 'ماسییە بچووکەکان خرانە حەوزەوە.',
+  'Fresh fish purchased.': 'ماسییە تازەکان خرانە سەبەتەوە.',
+  'Fish for the kitchen': 'ماسی بۆ چێشتخانە',
+  'Staff assignments': 'دابەشکردنی ئەرکی کارمەندان',
+  'Display settings': 'ڕێکخستنەکانی پیشاندان',
+  'Sound settings': 'ڕێکخستنەکانی دەنگ',
+  'Save settings': 'ڕێکخستنەکانی پاشەکەوت',
+  "Build the cannery or seafood department to unlock Ava's orders.":
+    'کارگەی قوتی یان بەشی ماسی دروست بکە تا داواکارییەکانی ئاڤا بکرێنەوە.',
+  'Deliver an order to unlock this.': 'داواکارییەک ڕادەست بکە بۆ ئەوەی ئەمە بکەیتەوە.',
   'Make room to grow.': 'شوێن بۆ گەشەکردن بکەرەوە.',
   'Close management': 'داخستنی بەڕێوەبردن',
   'Management categories': 'بەشەکانی بەڕێوەبردن',
@@ -101,8 +136,6 @@ export const managementCopy: Record<string, string> = {
     'لەوەڕگاکە بە یەک مانگا و ڕەفی شیر بکەرەوە. مانگای زیاتر زیاد بکە یان چێشتخانەی بەرهەمی شیر بۆ پەنیر دروست بکە.',
   'All four departments are open. Keep improving your farms, machines, and staff.':
     'هەر چوار بەشەکە کراونەتەوە. بەردەوام بە لە باشترکردنی کێڵگە، ئامێر و کارمەندەکانت.',
-  'The first plot grows 2 corn every 5s. Add more with the Corn plots upgrade.':
-    'یەکەم پارچە زەوی هەر ٥ چرکە ٢ گەنمەشامی دەدات. بە بەرزکردنەوەی پارچە زەوییەکانی گەنمەشامی زیاتر زیاد بکە.',
   'All built and future processors run 20% faster per tier. Batch capacity is upgraded separately. Higher speed tiers unlock at player levels 5, 10 and 20.':
     'هەموو ئامێرەکانی ئێستا و داهاتوو بە هەر پلەیەک ٢٠٪ خێراتر کار دەکەن. توانای هەر دەورێک جیا بەرز دەکرێتەوە. پلەکانی خێرایی زیاتر لە ئاستەکانی ٥، ١٠ و ٢٠ دەکرێنەوە.',
   'Helpers harvest crops, feed machines, collect finished goods, and restock shelves automatically. Hire up to three.':
@@ -181,6 +214,110 @@ export const managementCopy: Record<string, string> = {
   'Delivery round': 'گەشتی گەیاندن',
   'Complete 8 drive-through orders': '٨ داواکاریی کڕین بەبێ دابەزین تەواو بکە',
   'Contracts open after 10 paid orders.': 'گرێبەستەکان دوای ١٠ داواکاریی پارەدراو دەکرێنەوە.',
+  "Ava's orders": 'داواکارییەکانی ئاڤا',
+  'Ava order': 'داواکاریی ئاڤا',
+  'Time limit': 'سنووری کات',
+  'Time left': 'کاتی ماوە',
+  Unloaded: 'دابەزێنراو',
+  Unpaid: 'پارە نەدراوە',
+  'Order expired': 'کاتی داواکارییەکە بەسەرچوو',
+  'Delivery failed': 'ڕادەستکردن سەرکەوتوو نەبوو',
+  'Ava left before all goods arrived.': 'ئاڤا پێش گەیشتنی هەموو کاڵاکان ڕۆیشت.',
+  'Ava could not wait and left': 'ئاڤا چاوەڕێی نەکرد و ڕۆیشت.',
+  'This delivery failed. Income $0.': 'ڕادەستکردن سەرکەوتوو نەبوو. داهات $0.',
+  'This delivery failed. Income $0. Reclaim delivered goods at the roadside table.':
+    'ڕادەستکردن سەرکەوتوو نەبوو. داهات $0. کاڵاکانی ڕادەستکراو لە مێزی کەنار ڕێگا وەربگرەوە.',
+  'Delivered and paid': 'ڕادەست کرا و پارەکە وەرگیرا',
+  'Goods to reclaim': 'کاڵاکانی بۆ وەرگرتنەوە',
+  'Reclaim goods': 'کاڵاکان وەربگرەوە',
+  'Find goods to reclaim': 'شوێنی کاڵاکان بدۆزەوە',
+  'Reclaim as much as your basket can hold. New orders resume once all goods are reclaimed.':
+    'بەو ئەندازەیەی سەبەتەکەت دەیگرێت، کاڵا وەربگرەوە. دوای وەرگرتنەوەی هەموو کاڵاکان داواکاریی نوێ دێت.',
+  'Make room in your basket, then come back for your goods.':
+    'لە سەبەتەکەت شوێن بکەرەوە، پاشان بگەڕێوە بۆ کاڵاکانت.',
+  'Reclaim your roadside goods to resume new orders.':
+    'کاڵاکانت لە مێزی کەنار ڕێگا وەربگرەوە تا داواکاریی نوێ بێت.',
+  'Some goods reclaimed. Come back with space in your basket.':
+    'هەندێک کاڵا وەرگیرایەوە. کە لە سەبەتەکەت شوێن هەبوو، بگەڕێوە.',
+  'All goods reclaimed. Ava will post a new order.':
+    'هەموو کاڵاکان وەرگیرانەوە. ئاڤا داواکارییەکی نوێ دادەنێت.',
+  'New roadside order': 'داواکاریی نوێی ئاڤا',
+  "Ava's timer has started. See the order in Manage → Goals.":
+    'کاتژمێری داواکارییەکەی ئاڤا دەستی پێکرد. داواکارییەکە لە بەڕێوەبردن ← ئامانجەکان ببینە.',
+  'Ava will post orders automatically at her delivery table.':
+    'ئاڤا بە شێوەی خۆکار داواکارییەکان لە مێزی ڕادەستکردن دادەنێت.',
+  'Goods unloaded at the roadside.': 'کاڵاکان لە کەنار ڕێگا دابەزێنران.',
+  "Ava's order expired.": 'کاتی داواکارییەکەی ئاڤا بەسەرچوو.',
+  "Waiting for Ava's next order. The timer starts when it appears.":
+    'چاوەڕێی داواکاریی داهاتووی ئاڤا. کات کاتێک دەست پێ دەکات کە داواکاری دەردەکەوێت.',
+  'Carry your goods to the roadside table and stop to unload.':
+    'کاڵاکانت ببە بۆ مێزی کەنار ڕێگا و بوەستە تا دابەزێنرێن.',
+  'Deliver every item before time runs out to get paid.':
+    'پێش تەواوبوونی کات هەموو کاڵاکان ڕادەست بکە تا پارە وەربگریت.',
+  'Kitchen prep': 'ئامادەکاریی چێشتخانە',
+  'Community dinner': 'نانی ئێوارەی گەڕەک',
+  "Build the cannery to take Ava's orders.":
+    'کارگەی قوتی دروست بکە تا بتوانیت داواکاریی ئاڤا وەربگریت.',
+  'Bring the required goods to the table by the entrance.':
+    'کاڵا پێویستەکان ببە بۆ مێزەکەی لای دەروازە.',
+  'Take one order at a time. Bring goods to the table by the entrance.':
+    'هەر جارە یەک داواکاری وەربگرە. کاڵاکان ببە بۆ مێزەکەی لای دەروازە.',
+  'Goods at the delivery table': 'کاڵاکانی سەر مێزی ڕادەستکردن',
+  'Set aside': 'لێک جیاکراوەتەوە',
+  'Ready to deliver': 'ئامادەی ڕادەستکردنە',
+  'Still preparing': 'لە ئامادەکردندایە',
+  'Find delivery table': 'شوێنی مێزی ڕادەستکردن',
+  'At the end of the third crossroad on the left side of the farm.':
+    'لە کۆتایی سێیەم ڕێگای ئاسۆیی لە لای چەپی کێڵگەکە.',
+  'Ava delivery table': 'مێزی ڕادەستکردنی ئاڤا',
+  'Delivery table': 'مێزی ڕادەستکردن',
+  'Accept order': 'داواکاری وەربگرە',
+  'Unlock ingredients': 'کاڵاکان بکەرەوە',
+  Delivered: 'ڕادەست کرا',
+  'Wooden display': 'ڕەفی چوبیی پیشاندان',
+  'Deliver either order to unlock this.': 'یەکێک لە داواکارییەکان ڕادەست بکە تا ئەمە بکرێتەوە.',
+  'Placed inside the shop entrance.': 'لە ناوەوە لای دەروازەی فرۆشگا دانراوە.',
+  'Place it inside the shop entrance.': 'لە ناوەوە لای دەروازەی فرۆشگا دایدەنێیت.',
+  'Save up to buy the display.': 'پارە کۆ بکەرەوە بۆ کڕینی ڕەفەکە.',
+  'Buy display': 'ڕەفەکە بکڕە',
+  Purchased: 'کڕدراوە',
+  'Accept an order in Manage → Goals.': 'لە بەڕێوەبردن ← ئامانجەکان داواکارییەک وەربگرە.',
+  'Everything is here. Ava can take the order.':
+    'هەموو شتێک لێرەیە. ئاڤا دەتوانێت داواکارییەکە وەربگرێت.',
+  'Store goods from your basket as you bring them. Only the missing goods are set aside.':
+    'هەر جار کاڵای سەبەتەکەت لێرە دابنێ. تەنها کاڵا پێویستەکان جیا دەکرێنەوە.',
+  'Set aside goods': 'کاڵاکان جیا بکەرەوە',
+  'Deliver order': 'داواکاری ڕادەست بکە',
+  "Ava's order accepted.": 'داواکاریی ئاڤا وەرگیرا.',
+  'Order paid': 'پارەی داواکارییەکە وەرگیرا',
+  Shelf: 'ڕەف',
+  'Accept again': 'دووبارە وەریبگرە',
+  'Reserve from shelf': 'لە ڕەف هەڵیبگرە',
+  'Reserve from basket': 'لە سەبەتە هەڵیبگرە',
+  'Reserve goods at the delivery table by the entrance.':
+    'کاڵاکان لە مێزی ڕادەستکردنی لای دەرگا بۆ داواکاری هەڵبگرە.',
+  'Take one order at a time. Reserve goods at the delivery table.':
+    'هەر جارەی یەک داواکاری وەربگرە و کاڵاکان لە مێزی ڕادەستکردن هەڵبگرە.',
+  'Take one order at a time. Reserve goods from shelves or your basket.':
+    'هەر جارەی یەک داواکاری وەربگرە و کاڵاکان لە ڕەف یان سەبەتەت هەڵبگرە.',
+  'Reserve only what this order still needs. Shelf stock is set aside for Ava.':
+    'تەنها ئەوە هەڵبگرە کە داواکارییەکە پێویستی پێیەتی. کاڵای ڕەف بۆ ئاڤا دادەنرێت.',
+  'Combo display': 'مێزی فرۆشتنی کۆمەڵە',
+  'Breakfast combo': 'کۆمەڵەی نانی بەیانی',
+  'Serves one bread and one egg from the shop shelves as a set.':
+    'یەک نان و یەک هێلکە لە ڕەفەکانی دووکان وەک یەک کۆمەڵە دەفرۆشێت.',
+  'Buy combo display': 'مێزی کۆمەڵە بکڕە',
+  'Unlock the bread oven first.': 'سەرەتا فڕنی نان بکەرەوە.',
+  'Sets ready': 'کۆمەڵەی ئامادە',
+  'Sets sold': 'کۆمەڵەی فرۆشراو',
+  'Combo display placed by the entrance.': 'مێزی کۆمەڵە لە لای دەرگا دانرا.',
+  'Combo display unlocked': 'مێزی کۆمەڵە کرایەوە',
+  'Buy it at the delivery table with your shop money.': 'بە پارەی دووکان لە مێزی ڕادەستکردن بیکڕە.',
+  'Approach the delivery table to see what Ava needs.':
+    'لە مێزی ڕادەستکردن نزیک ببەوە بزانیت ئاڤا چی دەوێت.',
+  'Goods set aside.': 'کاڵاکان لەسەر مێزی ڕادەستکردن دانران.',
+  "Ava's order delivered.": 'داواکارییەکە ڕادەستی ئاڤا کرا.',
+  'Wooden display placed by the entrance.': 'ڕەفی چوبی لای دەروازە دانرا.',
   'Your regulars': 'کڕیارە هەمیشەییەکانت',
   'A familiar face arrives every eight shoppers after your first 10 sales. Serve their favorite product; every fifth successful visit earns 25 XP.':
     'دوای یەکەم ١٠ فرۆشتنت، لە هەر هەشت کڕیارێکدا کڕیارێکی هەمیشەیی دێت. بەرهەمی دڵخوازی پێ بدە؛ هەر سەردانی پێنجەمی سەرکەوتوو ٢٥ خاڵی ئەزموون دەدات.',
@@ -194,6 +331,7 @@ export const managementCopy: Record<string, string> = {
   'unlock their favorite product to meet them': 'بەرهەمی دڵخوازیان بکەرەوە تا بیانبینیت',
   'Make it yours': 'بە دڵی خۆت بیڕازێنەرەوە',
   'Market green': 'سەوزی مارکێت',
+  'In use': 'لە بەکارهێناندایە',
   'Available from the start': 'لە سەرەتاوە بەردەستە',
   'Business report': 'ڕاپۆرتی کاروبار',
   'Product sales since this update': 'فرۆشتنی بەرهەم لە دوای ئەم نوێکردنەوەیە',

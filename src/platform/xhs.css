@@ -22,6 +22,44 @@
   top: calc(var(--shop-top) + 8px);
   left: calc(var(--shop-left) + 10px);
   right: calc(var(--shop-right) + 10px);
+  gap: 8px;
+}
+.market-xhs #game-frame .hud-left {
+  position: relative;
+  top: calc(var(--market-left-top, var(--shop-top)) - var(--shop-top));
+  flex: 0 1 148px;
+  min-width: 0;
+  max-width: calc(50% - 8px);
+  gap: 5px;
+}
+.market-xhs #game-frame .hud-left .money-card {
+  min-height: 40px;
+  max-width: 100%;
+  padding: 5px 9px 5px 6px;
+  gap: 6px;
+  border-radius: 14px;
+}
+.market-xhs #game-frame .hud-left .money-card .coin {
+  width: 25px;
+  height: 25px;
+  border-width: 2px;
+  font-size: 16px;
+  box-shadow: 0 2px 0 #dfa737;
+}
+.market-xhs #game-frame #money-value {
+  min-width: 0;
+  font-size: 21px;
+  letter-spacing: -0.3px;
+  overflow-wrap: break-word;
+}
+.market-xhs #game-frame .hud-left .level-card {
+  min-width: 0;
+  max-width: 100%;
+  gap: 6px;
+  padding: 5px 8px;
+}
+.market-xhs #game-frame .hud-left .xp-track {
+  min-width: 54px;
 }
 .market-xhs #game-frame .joystick:not(.dragging-surface),
 .market-xhs #game-frame .sprint-button,
@@ -35,6 +73,27 @@
 .market-xhs #joystick {
   display: flex;
 }
+@media (max-height: 600px) and (orientation: landscape) {
+  .market-xhs #game-frame .joystick:not(.dragging-surface) {
+    left: calc(var(--shop-left) + 22px);
+    bottom: 17px;
+  }
+  .market-xhs #game-frame .sprint-button {
+    right: calc(var(--shop-right) + 16px);
+    bottom: 26px;
+  }
+  .market-xhs #game-frame .save-label {
+    right: calc(var(--shop-right) + 16px);
+  }
+  .market-xhs #game-frame .objective {
+    bottom: 16px;
+  }
+  .market-xhs .game-dialog[open] {
+    left: var(--shop-left);
+    right: var(--shop-right);
+    width: calc(100% - var(--shop-left) - var(--shop-right) - 24px);
+  }
+}
 .market-xhs #market-report {
   display: block;
   width: 100%;
@@ -42,12 +101,46 @@
   border-radius: 12px;
   margin: 8px 0 16px;
 }
-.market-xhs .shop-shortcuts {
+.market-xhs .shop-shortcuts,
+.market-xhs .shop-quick-actions {
   display: flex;
   align-items: stretch;
+  width: 100%;
 }
-.market-xhs .shop-shortcuts .manage-button {
-  min-width: 0;
+.market-xhs #game-frame .shop-shortcuts button,
+.market-xhs #game-frame .shop-quick-actions button {
+  flex: 1 1 0;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 4px 5px;
+  font-size: 12px;
+}
+.market-xhs #game-frame .hud-left button svg {
+  flex-shrink: 0;
+  width: 13px;
+  height: 13px;
+}
+.market-xhs #game-frame .shop-shortcuts .manage-button {
+  gap: 4px;
+}
+.market-xhs .shop-quick-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid #fffdf0;
+  border-radius: 11px;
+  background: #eef1db;
+  color: #37573d;
+  box-shadow: 0 2px 0 #42662b29;
+  font-weight: 700;
+  pointer-events: auto;
+}
+.market-xhs #game-frame .shop-shortcuts button + button,
+.market-xhs .shop-quick-action + .shop-quick-action {
+  margin-left: 4px;
+}
+.market-xhs .shop-quick-action svg {
+  margin-right: 4px;
 }
 .market-xhs .reward-pending {
   position: relative;
@@ -79,15 +172,11 @@
   align-items: center;
   justify-content: center;
   pointer-events: auto;
-  min-height: 36px;
-  margin-left: 5px;
-  padding: 5px 9px;
   color: #315939;
   background: #fff9df;
   border: 2px solid #fffdf0;
   border-radius: 12px;
   box-shadow: 0 3px 0 #42662b2e;
-  font-size: 13px;
   font-weight: 700;
 }
 .market-xhs .shop-ledger-button svg {
@@ -159,4 +248,139 @@
 }
 .market-xhs #report-feedback:empty {
   display: none;
+}
+
+/* The device stays in portrait; only the play surface and game dialogs turn. */
+html.market-xhs.market-manual-landscape {
+  --rotate-safe-left: var(--shop-top);
+  --rotate-safe-right: var(--shop-bottom);
+  --rotate-safe-top: var(--shop-right);
+  --rotate-safe-bottom: var(--shop-left);
+  --rotate-dialog-height: calc(
+    var(--rotate-raw-width) - var(--rotate-safe-top) -
+      var(--rotate-safe-bottom) - 24px
+  );
+}
+.market-xhs.market-manual-landscape #game-frame {
+  --shop-left: var(--rotate-safe-left);
+  --shop-right: var(--rotate-safe-right);
+  --shop-top: var(--rotate-safe-top);
+  --shop-bottom: var(--rotate-safe-bottom);
+  position: absolute;
+  top: 0;
+  left: var(--rotate-raw-width);
+  width: var(--rotate-raw-height);
+  height: var(--rotate-raw-width);
+  transform: rotate(90deg);
+  transform-origin: 0 0;
+}
+.market-xhs.market-manual-landscape #game-frame .hud-left {
+  top: 0;
+  flex: 0 1 310px;
+  flex-flow: row wrap;
+}
+.market-xhs.market-manual-landscape #game-frame .shop-shortcuts,
+.market-xhs.market-manual-landscape #game-frame .shop-quick-actions {
+  flex: 0 1 129px;
+  width: auto;
+}
+.market-xhs.market-manual-landscape #game-frame .hud-right {
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 8px;
+}
+.market-xhs.market-manual-landscape #game-frame .inventory-detail {
+  max-height: calc(
+    var(--rotate-raw-width) - var(--shop-top) - var(--shop-bottom) - 85px
+  );
+}
+.market-xhs.market-manual-landscape
+  #game-frame
+  .joystick:not(.dragging-surface) {
+  left: calc(var(--shop-left) + 14px);
+  bottom: 15px;
+  width: 86px;
+  height: 86px;
+}
+.market-xhs.market-manual-landscape #game-frame .joystick-knob {
+  width: 42px;
+  height: 42px;
+}
+.market-xhs.market-manual-landscape #game-frame .sprint-button,
+.market-xhs.market-manual-landscape #game-frame .save-label {
+  right: calc(var(--shop-right) + 14px);
+}
+.market-xhs.market-manual-landscape #game-frame .sprint-button {
+  bottom: 22px;
+}
+.market-xhs.market-manual-landscape #game-frame .objective {
+  left: calc((100% + var(--shop-left) - var(--shop-right)) / 2);
+  right: auto;
+  bottom: 12px;
+  width: max-content;
+  max-width: calc(100% - var(--shop-left) - var(--shop-right) - 228px);
+  padding: 8px 10px;
+  transform: translateX(-50%);
+}
+.market-xhs.market-manual-landscape #game-frame .security-banner {
+  top: calc(var(--shop-top) + 84px);
+  width: 40%;
+  max-width: 300px;
+}
+.market-xhs.market-manual-landscape #game-frame .pause-overlay {
+  padding: var(--shop-top) var(--shop-right) var(--shop-bottom) var(--shop-left);
+}
+
+/* Modal dialogs enter the native top layer and need their own rotation. */
+html.market-xhs.market-manual-landscape .game-dialog[open] {
+  position: fixed;
+  top: calc(
+    (
+        var(--rotate-raw-height) + var(--rotate-safe-left) -
+          var(--rotate-safe-right)
+      ) /
+      2
+  );
+  left: calc(
+    (
+        var(--rotate-raw-width) + var(--rotate-safe-bottom) -
+          var(--rotate-safe-top)
+      ) /
+      2
+  );
+  right: auto;
+  bottom: auto;
+  width: calc(
+    var(--rotate-raw-height) - var(--rotate-safe-left) -
+      var(--rotate-safe-right) - 24px
+  );
+  max-height: var(--rotate-dialog-height);
+  margin: 0;
+  overflow-y: auto;
+  transform: translate(-50%, -50%) rotate(90deg);
+  transform-origin: 50% 50%;
+}
+html.market-xhs.market-manual-landscape .game-dialog.management-dialog[open] {
+  height: var(--rotate-dialog-height);
+  overflow: hidden;
+}
+.market-xhs.market-manual-landscape .management-header {
+  padding: 8px 16px 4px;
+}
+.market-xhs.market-manual-landscape .management-summary {
+  padding: 0 16px 7px;
+}
+.market-xhs.market-manual-landscape .management-tabs {
+  padding: 0 12px 7px;
+}
+.market-xhs.market-manual-landscape .management-tabs button {
+  flex-direction: row;
+  padding: 5px 4px;
+}
+.market-xhs.market-manual-landscape .upgrade-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.market-xhs.market-manual-landscape #market-report {
+  max-width: 280px;
+  margin: 4px auto 12px;
 }

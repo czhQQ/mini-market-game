@@ -1,26 +1,30 @@
 import { playerLevel } from '../game/data/upgrades';
+import { revenueRankSnapshot } from '../game/data/revenuePeriods';
 import { SaveSystem } from '../game/systems/SaveSystem';
 import { icon } from '../game/ui/icons';
 import type { MarketPlatform } from './types';
 import { NativeMarketRepository, type NativeStorage } from './xhsStorage';
-import { MarketLeaderboard, type NativeLeaderboard } from './xhsLeaderboard';
+import { MarketLeaderboard, type NativeLeaderboard, type RankShareSummary } from './xhsLeaderboard';
 import { createMarketNoteActions, type MarketNoteStats, type MarketNoteTool } from './xhsNote';
+import { mountManualLandscape } from './xhsLandscape';
 import './xhs.css';
 
 interface Rect {
+  left: number;
   top: number;
+  right: number;
   bottom: number;
   width: number;
   height: number;
 }
 interface WindowInfo {
-  safeArea?: Rect & { left: number; right: number };
+  safeArea?: Rect;
   windowWidth: number;
   windowHeight: number;
   menuButtons?: Partial<Record<'capsule' | 'back' | 'me' | 'share', Rect | null>>;
 }
 interface LaunchOptions {
-  miniToolEnv?: { buildVersion?: string | number };
+  miniToolEnv?: { buildVersion?: string | number; windowInfo?: WindowInfo };
 }
 interface MiniTool extends Partial<NativeStorage>, Partial<NativeLeaderboard>, MarketNoteTool {
   getLaunchOptions?(): Promise<LaunchOptions>;
@@ -56,52 +60,109 @@ function bootRead<T>(operation: Promise<T>): Promise<T> {
   });
 }
 
+function setSafeArea(info: WindowInfo): void {
+  const menu = info.menuButtons ?? {};
+  const visible = (rect?: Rect | null): rect is Rect =>
+    !!rect && rect.width > 0 && rect.height > 0 && Number.isFinite(rect.bottom);
+  const rects = visible(menu.capsule)
+    ? [menu.capsule]
+    : [menu.back, menu.me, menu.share].filter(visible);
+  const safeTop = info.safeArea?.top ?? NaN;
+  const left = info.safeArea?.left ?? 0;
+  const right = info.safeArea?.right ?? info.windowWidth;
+  // The left HUD is narrower than half the safe width. Only controls over that half can block it.
+  const middle = (left + right) / 2;
+  let top = Number.isFinite(safeTop) ? safeTop : 0;
+  let leftTop = top;
+  for (const rect of rects) {
+    top = Math.max(top, rect.bottom);
+    if (
+      !Number.isFinite(rect.left) ||
+      !Number.isFinite(rect.right) ||
+      (rect.left < middle && rect.right > left)
+    ) {
+      leftTop = Math.max(leftTop, rect.bottom);
+    }
+  }
+  const insets = {
+    top,
+    'left-top': Number.isFinite(safeTop) && Number.isFinite(middle) ? leftTop : top,
+    bottom: info.windowHeight - (info.safeArea?.bottom ?? info.windowHeight),
+    left,
+    right: info.windowWidth - right,
+  };
+  for (const [side, value] of Object.entries(insets)) {
+    if (Number.isFinite(value))
+      document.documentElement.style.setProperty('--market-' + side, Math.max(0, value) + 'px');
+  }
+}
+
+function isLandscape(width: number, height: number): boolean {
+  return width > height;
+}
+
+function viewportIsLandscape(): boolean {
+  return isLandscape(window.innerWidth, window.innerHeight);
+}
+
+function matchesViewport(info: WindowInfo): boolean {
+  return (
+    info.windowWidth > 0 &&
+    info.windowHeight > 0 &&
+    isLandscape(info.windowWidth, info.windowHeight) === viewportIsLandscape()
+  );
+}
+
 function applySafeArea(tool: MiniTool): void {
+  let landscape = viewportIsLandscape();
   let revision = 0;
-  const refresh = async () => {
-    const ticket = ++revision;
+  let timer = 0;
+  const refresh = async (ticket: number, retry: boolean) => {
     try {
       const info = await tool.getWindowInfo!();
       if (ticket !== revision) return;
-      const menu = info.menuButtons ?? {};
-      const visible = (r?: Rect | null) => !!r && r.width > 0 && r.height > 0;
-      const rects = visible(menu.capsule) ? [menu.capsule] : [menu.back, menu.me, menu.share];
-      let top = info.safeArea?.top ?? 0;
-      for (const rect of rects) if (rect && visible(rect)) top = Math.max(top, rect.bottom);
-      const insets = {
-        top,
-        bottom: info.windowHeight - (info.safeArea?.bottom ?? info.windowHeight),
-        left: info.safeArea?.left ?? 0,
-        right: info.windowWidth - (info.safeArea?.right ?? info.windowWidth),
-      };
-      for (const [side, value] of Object.entries(insets)) {
-        if (Number.isFinite(value))
-          document.documentElement.style.setProperty('--market-' + side, Math.max(0, value) + 'px');
+      if (matchesViewport(info)) {
+        setSafeArea(info);
+      } else if (retry) {
+        // The native capsule can finish layout after the WebView has resized.
+        timer = window.setTimeout(() => void refresh(ticket, false), 250);
       }
     } catch {
-      /* CSS keeps the standard safe-area insets. */
+      /* Keep the last safe layout or the CSS safe-area insets. */
     }
   };
-  let timer = 0;
-  const resized = () => {
+  const schedule = (delay: number) => {
+    const nextLandscape = viewportIsLandscape();
+    if (nextLandscape !== landscape) {
+      landscape = nextLandscape;
+      for (const side of ['top', 'left-top', 'bottom', 'left', 'right'])
+        document.documentElement.style.removeProperty('--market-' + side);
+    }
+    const ticket = ++revision;
     clearTimeout(timer);
-    timer = window.setTimeout(() => void refresh(), 100);
+    timer = window.setTimeout(() => void refresh(ticket, true), delay);
   };
+  const resized = () => schedule(100);
   window.addEventListener('resize', resized);
+  window.addEventListener('orientationchange', resized);
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) void refresh();
+    if (!document.hidden) schedule(0);
   });
-  void refresh();
+  schedule(0);
 }
 
-function drawReport(canvas: HTMLCanvasElement, stats: MarketNoteStats): void {
+function drawReport(
+  canvas: HTMLCanvasElement,
+  stats: MarketNoteStats,
+  board?: RankShareSummary | null,
+): void {
   canvas.width = 660;
-  canvas.height = 470;
+  canvas.height = board ? 636 + 48 * board.top.length + (board.example ? 34 : 0) : 470;
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
   const family = 'system-ui, "Microsoft YaHei", sans-serif';
   ctx.fillStyle = '#fff7df';
-  ctx.fillRect(0, 0, 660, 470);
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.fillStyle = '#24664c';
   ctx.fillRect(0, 0, 660, 116);
   ctx.fillStyle = '#ffffff';
@@ -128,21 +189,68 @@ function drawReport(canvas: HTMLCanvasElement, stats: MarketNoteStats): void {
       ctx.fillStyle = '#213f33';
     }
   });
-  canvas.setAttribute('aria-label', rows.map(([label, value]) => label + value).join('，'));
+  const summary = rows.map(([label, value]) => label + value);
+  if (board) {
+    ctx.fillStyle = '#e6efd7';
+    ctx.fillRect(29, 463, 602, canvas.height - 492);
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#24664c';
+    ctx.font = 'bold 29px ' + family;
+    ctx.fillText(board.title, 52, 512, 556);
+    summary.push(board.title);
+    let y = 550;
+    if (board.example) {
+      ctx.fillStyle = '#74521b';
+      ctx.font = '21px ' + family;
+      ctx.fillText('榜单样式演示 · 示例数据', 52, y);
+      summary.push('榜单样式演示，示例数据');
+      y += 34;
+    }
+    ctx.fillStyle = '#284c38';
+    ctx.font = 'bold 24px ' + family;
+    const personal = '我的名次 · ' + board.personal;
+    ctx.fillText(personal, 52, y, 550);
+    summary.push(personal);
+    if (board.top.length) {
+      ctx.fillStyle = '#bfcdb1';
+      ctx.fillRect(52, y + 18, 556, 2);
+      for (const { rank, revenue } of board.top) {
+        y += 48;
+        const title = `第 ${rank} 名`;
+        const value = '$' + revenue.toLocaleString('en-US');
+        ctx.textAlign = 'left';
+        ctx.fillStyle = '#75521d';
+        ctx.font = 'bold 23px ' + family;
+        ctx.fillText(title, 52, y);
+        ctx.textAlign = 'right';
+        ctx.fillStyle = '#284c38';
+        ctx.fillText(value, 608, y, 380);
+        summary.push(title + value);
+      }
+    }
+  }
+  canvas.setAttribute('aria-label', summary.join('，'));
 }
 
 export async function openPlatform(): Promise<MarketPlatform> {
   const { miniTool: tool, launchOptions } = (window as Window & { xhs?: Container }).xhs ?? {};
-  let version = clientVersion(launchOptions);
+  let options = launchOptions;
+  let version = clientVersion(options);
   if (!version && typeof tool?.getLaunchOptions === 'function') {
     try {
-      version = clientVersion(await bootRead(tool.getLaunchOptions()));
+      options = await bootRead(tool.getLaunchOptions());
+      version = clientVersion(options);
     } catch {
       /* Session play is available. */
     }
   }
   document.documentElement.classList.add('market-xhs');
-  if (version >= 9490 && typeof tool?.getWindowInfo === 'function') applySafeArea(tool);
+  mountManualLandscape();
+  if (version >= 9490) {
+    const initialWindow = options?.miniToolEnv?.windowInfo;
+    if (initialWindow && matchesViewport(initialWindow)) setSafeArea(initialWindow);
+    if (typeof tool?.getWindowInfo === 'function') applySafeArea(tool);
+  }
   const storage =
     version >= 9460 &&
     typeof tool?.getStorage === 'function' &&
@@ -160,6 +268,15 @@ export async function openPlatform(): Promise<MarketPlatform> {
   return {
     save,
     mountPlayerPanel(engine, actions) {
+      const bestRevenue = () => Math.max(engine.state.totalEarned, repo.bestRevenue);
+      const getScores = () => revenueRankSnapshot(engine.state, bestRevenue());
+      const getStats = (): MarketNoteStats => ({
+        level: playerLevel(engine.state.xp),
+        orders: engine.state.totalServed,
+        revenue: engine.state.totalEarned,
+        bestRevenue: bestRevenue(),
+      });
+      leaderboard.startAutoSync(getScores);
       const dialog = document.querySelector<HTMLDialogElement>('#account-dialog')!;
       const button = document.querySelector<HTMLButtonElement>('#account-button')!;
       const manage = document.querySelector<HTMLButtonElement>('#manage-button')!;
@@ -185,25 +302,27 @@ export async function openPlatform(): Promise<MarketPlatform> {
             </div>
             <p id="report-feedback" role="status"></p>
             <button id="save-report" type="button" class="secondary-button" hidden>保存手账图到相册</button>
-            <section class="report-ranking" aria-label="营业总收入榜">
-              <h3>营业总收入榜</h3>
-              <button id="rank-report" type="button" class="secondary-button" aria-controls="market-leaderboard">同步最高营业总收入并看榜</button>
+            <section class="report-ranking" aria-label="营业收入排行榜">
+              <h3>营业收入排行榜</h3>
+              <button id="rank-report" type="button" class="secondary-button" aria-controls="market-leaderboard">查看排行榜</button>
               <div id="market-leaderboard" hidden></div>
             </section>`;
           const canvas = dialog.querySelector<HTMLCanvasElement>('canvas')!;
-          const bestRevenue = () => Math.max(engine.state.totalEarned, repo.bestRevenue);
-          const stats: MarketNoteStats = {
-            level: playerLevel(engine.state.xp),
-            orders: engine.state.totalServed,
-            revenue: engine.state.totalEarned,
-            bestRevenue: bestRevenue(),
+          drawReport(canvas, getStats());
+          const createShareReport = async () => {
+            const stats = getStats();
+            const board = await leaderboard.getShareBoard(getScores);
+            if (!dialog.open || !canvas.isConnected) return null;
+            const image = document.createElement('canvas');
+            drawReport(image, stats, board);
+            return { image, stats };
           };
-          drawReport(canvas, stats);
           dialog.querySelector('.icon-button')!.addEventListener('click', () => dialog.close());
           const share = dialog.querySelector<HTMLButtonElement>('#share-report')!;
           const feedback = dialog.querySelector<HTMLElement>('#report-feedback')!;
           const note = dialog.querySelector<HTMLButtonElement>('#post-report')!;
           const saveImage = dialog.querySelector<HTMLButtonElement>('#save-report')!;
+          let inlineImage = false;
           const setBusy = (busy: boolean) => {
             note.disabled = share.disabled = saveImage.disabled = busy;
           };
@@ -216,7 +335,13 @@ export async function openPlatform(): Promise<MarketPlatform> {
               setBusy(true);
               feedback.textContent = '';
               try {
-                const result = await noteActions.post!(canvas, stats);
+                const report = await createShareReport();
+                if (!report) return;
+                const result = await noteActions.post!(report.image, report.stats, inlineImage);
+                if (result.retryWithInlineImage) {
+                  inlineImage = true;
+                  note.textContent = '重试发笔记';
+                }
                 feedback.textContent = result.message;
                 if (result.status === 'failed' && noteActions.save) saveImage.hidden = false;
               } finally {
@@ -230,7 +355,8 @@ export async function openPlatform(): Promise<MarketPlatform> {
               setBusy(true);
               feedback.textContent = '';
               try {
-                feedback.textContent = (await noteActions.save!(canvas)).message;
+                const report = await createShareReport();
+                if (report) feedback.textContent = (await noteActions.save!(report.image)).message;
               } finally {
                 setBusy(false);
               }
@@ -243,7 +369,12 @@ export async function openPlatform(): Promise<MarketPlatform> {
               setBusy(true);
               feedback.textContent = '';
               try {
-                await tool.share!({ type: 'image', image_resource: canvas.toDataURL('image/png') });
+                const report = await createShareReport();
+                if (!report) return;
+                await tool.share!({
+                  type: 'image',
+                  image_resource: report.image.toDataURL('image/png'),
+                });
               } catch (error) {
                 const code = (error as { errCode?: number } | null)?.errCode;
                 feedback.textContent =
@@ -260,7 +391,7 @@ export async function openPlatform(): Promise<MarketPlatform> {
           leaderboard.mount(
             dialog.querySelector<HTMLButtonElement>('#rank-report')!,
             dialog.querySelector<HTMLElement>('#market-leaderboard')!,
-            bestRevenue,
+            getScores,
           );
         },
       };

@@ -1,4 +1,5 @@
 import { cashPointOpen } from '../data/cashPoints';
+import { recordPeriodRevenue } from '../data/revenuePeriods';
 import type { CashPointId, GameState } from '../types';
 
 /** All currency changes pass through this integer-only ledger. */
@@ -24,6 +25,7 @@ export class EconomySystem {
       return false;
     this.state.money += amount;
     this.state.totalEarned += amount;
+    recordPeriodRevenue(this.state, amount);
     return true;
   }
 
@@ -44,6 +46,7 @@ export class EconomySystem {
     if (stack.amount === 0) stack.unattendedMs = 0;
     stack.amount += amount;
     this.state.totalEarned += amount;
+    recordPeriodRevenue(this.state, amount);
     return true;
   }
 

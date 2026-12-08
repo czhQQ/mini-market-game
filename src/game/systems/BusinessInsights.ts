@@ -1,11 +1,12 @@
 import { OFFICE } from '../data/office';
-import { shelfStandSpot } from '../data/standSpots';
+import { availableCartCount } from '../data/carts';
+import { farmStandSpot, machineStandSpot, shelfStandSpot } from '../data/standSpots';
 import { GAME_CONFIG } from '../data/gameConfig';
-import { PRODUCTS, plotPosition } from '../data/products';
-import { BUSINESS_MILESTONES, nextBusinessGoal } from '../data/career';
-import { cartCapacity, UPGRADES, upgradeAvailable } from '../data/upgrades';
+import { MACHINES } from '../data/machines';
+import { PRODUCTS, plotCount, plotPosition, productById } from '../data/products';
+import { UPGRADES, upgradeAvailable } from '../data/upgrades';
 import { itemCount } from './InventorySystem';
-import type { GameState, UpgradeId, Vec2 } from '../types';
+import type { GameState, ProductId, UpgradeId, Vec2 } from '../types';
 
 export function businessInsight(state: GameState): {
   title: string;
@@ -15,7 +16,7 @@ export function businessInsight(state: GameState): {
   const waitingStock = state.customers.filter(
     (c) => c.state === 'WAITING_FOR_PRODUCT' && !state.shelves[c.targetProduct],
   ).length;
-  const waitingPay = state.customers.filter((c) => ['QUEUEING', 'PAYING'].includes(c.state)).length;
+  const waitingPay = state.customers.filter((c) => /QUEUEING|PAYING/.test(c.state)).length;
   if (!state.totalServed)
     return {
       title: 'Make your first sale',
@@ -33,15 +34,16 @@ export function businessInsight(state: GameState): {
       title: `${waitingStock} shopper${waitingStock === 1 ? '' : 's'} waiting for stock`,
       detail:
         'Restock first. Bigger helper baskets and useful staff priorities can help more than marketing.',
-      upgrades: ['helpers', 'helperCapacity', 'helperSpeed'],
+      upgrades: ['helperCapacity', 'helpers', 'helperSpeed'],
     };
   if (waitingPay >= 2)
     return {
       title: 'Checkout is the bottleneck',
-      detail: 'A faster cashier clears payments. A second checkout becomes available at level 20.',
-      upgrades: ['cashier', 'secondCashier'],
+      detail:
+        'More checkouts or faster cashiers shorten the queue. New checkouts unlock at levels 12 and 18.',
+      upgrades: ['secondCashier', 'thirdCashier', 'cashier'],
     };
-  if (state.customers.length >= cartCapacity(state))
+  if (!availableCartCount(state))
     return {
       title: 'All carts are in use',
       detail: 'More marketing cannot admit shoppers until a cart is free. Consider another cart.',
@@ -68,6 +70,39 @@ export function recommendedUpgrades(state: GameState): UpgradeId[] {
       return state.upgrades[id] < upgrade.maxLevel && upgradeAvailable(state, id);
     })
     .slice(0, 3);
+}
+
+/** The next useful stop for a product the player has chosen to stock. */
+export function stockGuidance(
+  state: GameState,
+  id: ProductId,
+): { position: Vec2; label: string } | null {
+  const product = productById(id);
+  if (!product || !state.unlockedProducts.includes(id) || id === 'fish') return null;
+
+  const shelf = { position: shelfStandSpot(product), label: 'Stock shelf' };
+  if (state.inventory[id] || state.shelves[id] === state.shelfCapacities[id]) return shelf;
+
+  const machine = MACHINES.find((entry) => entry.output === id && state.upgrades[entry.upgrade]);
+  const crop = machine?.input ?? id;
+  if (machine) {
+    const buffer = state.machines[machine.id];
+    if (state.inventory[crop] || buffer.input || buffer.processing || buffer.output)
+      return { position: machineStandSpot(machine), label: machine.name };
+  }
+
+  let nearest: Vec2 | undefined;
+  let nearestDistance = Infinity;
+  for (let index = 0; index < plotCount(state, crop); index++) {
+    if (!state.farms[crop].plots[index].ready) continue;
+    const position = farmStandSpot(crop, index);
+    const distance = Math.hypot(position.x - state.player.x, position.y - state.player.y);
+    if (distance < nearestDistance) {
+      nearest = position;
+      nearestDistance = distance;
+    }
+  }
+  return nearest ? { position: nearest, label: 'Harvest' } : shelf;
 }
 
 export function guidanceTarget(state: GameState): { position: Vec2; label: string } | null {
@@ -121,11 +156,5 @@ export function guidanceTarget(state: GameState): { position: Vec2; label: strin
       return { position: OFFICE.vaultCollect, label: 'Cash on its way' };
     return { position: GAME_CONFIG.storeCash, label: 'Collect cash' };
   }
-  if (state.career.pinnedGoal) return null;
-  if (
-    BUSINESS_MILESTONES.some((m) => !state.career.claimed.includes(m.id) && m.progress(state) >= 1)
-  )
-    return null;
-  const goal = nextBusinessGoal(state);
-  return goal.target ? { position: goal.target, label: 'Next goal' } : null;
+  return null;
 }

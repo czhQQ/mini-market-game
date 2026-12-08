@@ -40,6 +40,36 @@ function totalUnits(state: GameState): number {
 }
 
 describe('individual farm plots', () => {
+  it.each([
+    ['corn', 10_000],
+    ['coffee', 4000],
+    ['milk', 5000],
+    ['strawberry', 6000],
+    ['wheat', 7000],
+  ] as const)(
+    'adds one %s at a time while preserving its former two-item production rate',
+    (id, batchMs) => {
+      const state = fixture({ expansion: 4, corn: 1, strawberryBeds: 1, wheatPlots: 1 });
+      const plot = state.farms[id].plots[0];
+      const farming = new FarmingSystem(state);
+      const perItem = batchMs / 2;
+
+      farming.update(perItem - 1);
+      expect(plot.ready).toBe(0);
+      farming.update(1);
+      expect(plot.ready).toBe(1);
+      farming.update(perItem - 1);
+      expect(plot.ready).toBe(1);
+      farming.update(1);
+      expect(plot.ready).toBe(2);
+
+      farming.update((GAME_CONFIG.farmCapacity - 2) * perItem - 1);
+      expect(plot.ready).toBe(GAME_CONFIG.farmCapacity - 1);
+      farming.update(1);
+      expect(plot.ready).toBe(GAME_CONFIG.farmCapacity);
+    },
+  );
+
   it('grows each owned tomato plot independently and refreshes aggregate aliases', () => {
     const state = fixture({ tomatoPlots: 2 });
     state.farms.tomato.plots.forEach((plot) => {
@@ -48,13 +78,13 @@ describe('individual farm plots', () => {
     });
     state.farms.tomato.plots[1].elapsed = 1000;
     const farming = new FarmingSystem(state);
-    farming.update(2000);
-    expect(state.farms.tomato.plots.slice(0, 3).map((plot) => plot.ready)).toEqual([0, 3, 0]);
-    expect(state.farms.tomato.ready).toBe(3);
-    expect(state.farms.tomato.elapsed).toBe(2000);
+    farming.update(4000);
+    expect(state.farms.tomato.plots.slice(0, 3).map((plot) => plot.ready)).toEqual([0, 1, 0]);
+    expect(state.farms.tomato.ready).toBe(1);
+    expect(state.farms.tomato.elapsed).toBe(4000);
     farming.update(1000);
-    expect(state.farms.tomato.plots.slice(0, 3).map((plot) => plot.ready)).toEqual([3, 3, 3]);
-    expect(state.farms.tomato.ready).toBe(9);
+    expect(state.farms.tomato.plots.slice(0, 3).map((plot) => plot.ready)).toEqual([1, 1, 1]);
+    expect(state.farms.tomato.ready).toBe(3);
     expect(state.farms.tomato.elapsed).toBe(0);
     expect(state.farms.tomato.plots[3]).toEqual({ ready: 0, elapsed: 0 });
   });
@@ -68,7 +98,7 @@ describe('individual farm plots', () => {
       pasteMachine: 1,
     });
     const farming = new FarmingSystem(state);
-    farming.update(2000);
+    farming.update(6000);
     expect(state.farms.carrot.ready).toBe(8);
     expect(state.farms.carrot.plots.map((plot) => plot.ready)).toEqual(Array(8).fill(1));
     farming.update(100_000);
@@ -295,6 +325,8 @@ describe('multi-level upgrade rules', () => {
 describe('autonomous helper flow', () => {
   it('ignores locked wings and unowned plots even if those buffers contain fixture goods', () => {
     const state = fixture({ helpers: 1 });
+    state.farms.tomato.plots[0].ready = 3;
+    state.farms.egg.plots[0].ready = 2;
     state.farms.tomato.plots[1].ready = 12;
     for (const id of ['corn', 'coffee', 'carrot'] as const) state.farms[id].plots[0].ready = 12;
     const inventory = new InventorySystem(state);

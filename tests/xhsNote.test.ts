@@ -61,6 +61,51 @@ describe('Xiaohongshu market note', () => {
     expect((await open(canvas, stats)).message).not.toContain('/local/');
   });
 
+  it.each([10002, '10002'])(
+    'offers a user-triggered inline retry after a temp-file post fails with %s',
+    async (errCode) => {
+      const filePath = 'xhsfile://temp/report.png';
+      const writeTempFile = vi.fn().mockResolvedValue({ errMsg: 'writeTempFile:ok', filePath });
+      const postNote = vi.fn<(options: MarketNoteOptions) => Promise<{ errMsg: string }>>();
+      const refusal = { errMsg: 'postNote:fail /private/report.png', errCode };
+      if (typeof errCode === 'number') postNote.mockRejectedValueOnce(refusal);
+      else postNote.mockResolvedValueOnce(refusal);
+      postNote.mockResolvedValueOnce({ errMsg: 'postNote:ok' });
+      const open = createMarketNoteActions({ postNote, writeTempFile }, 9550).post!;
+
+      const first = await open(canvas, stats);
+      expect(first).toMatchObject({ status: 'failed', retryWithInlineImage: true });
+      expect(first.message).toContain('重试发笔记');
+      expect(first.message).not.toContain('/private/');
+      expect(postNote).toHaveBeenCalledTimes(1);
+      const fileNote = postNote.mock.calls[0][0];
+      expect(fileNote.mediaInfo.image_resources).toEqual([{ url: filePath }]);
+
+      expect((await open(canvas, stats, true)).status).toBe('done');
+      expect(writeTempFile).toHaveBeenCalledTimes(1);
+      expect(postNote).toHaveBeenCalledTimes(2);
+      expect(postNote.mock.calls[1][0]).toEqual({
+        ...fileNote,
+        mediaInfo: { image_resources: [{ url: image }] },
+      });
+    },
+  );
+
+  it('does not repeat an inline request when the writer and composer both fail', async () => {
+    const writeTempFile = vi.fn().mockResolvedValue({
+      errMsg: 'writeTempFile:fail',
+      filePath: 'xhsfile://temp/invalid.png',
+    });
+    const postNote = vi.fn().mockRejectedValue({ errMsg: 'postNote:fail', errCode: 10002 });
+    const { post } = createMarketNoteActions({ postNote, writeTempFile }, 9550);
+    expect(await post!(canvas, stats)).toEqual({
+      status: 'failed',
+      message: '暂时无法打开笔记编辑页（错误码 10002）',
+    });
+    expect(postNote).toHaveBeenCalledTimes(1);
+    expect(postNote.mock.calls[0][0].mediaInfo.image_resources).toEqual([{ url: image }]);
+  });
+
   it('keeps one composer active, releases it after cancellation and permits a later retry', async () => {
     let rejectComposer!: (reason: unknown) => void;
     const postNote = vi.fn(

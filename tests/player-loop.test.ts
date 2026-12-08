@@ -1,11 +1,42 @@
 import { expect, it } from 'vitest';
 import { GameEngine } from '../src/game/systems/GameEngine';
-import { guidanceTarget } from '../src/game/systems/BusinessInsights';
+import { guidanceTarget, stockGuidance } from '../src/game/systems/BusinessInsights';
 import { GAME_CONFIG } from '../src/game/data/gameConfig';
 import { validateSave } from '../src/game/systems/SaveSystem';
-import { pinnedGoalView } from '../src/game/data/career';
+import { nextBusinessGoal, pinnedGoalView } from '../src/game/data/career';
 import { PRODUCTS } from '../src/game/data/products';
-import { shelfStandSpot } from '../src/game/data/standSpots';
+import { farmStandSpot, machineStandSpot, shelfStandSpot } from '../src/game/data/standSpots';
+import { MACHINES } from '../src/game/data/machines';
+
+it('keeps the first cashier goal in management without pointing to the checkout', () => {
+  const engine = new GameEngine();
+  const { state } = engine;
+  state.tutorialStep = 6;
+  state.totalServed = 10;
+  expect(engine.career.claimMilestone('first-sale')).toBe(true);
+  expect(engine.career.claimMilestone('ten-orders')).toBe(true);
+  expect(nextBusinessGoal(state).upgrade).toBe('cashier');
+  expect(guidanceTarget(state)).toBeNull();
+});
+
+it('guides a player from available market stock to its shelf', () => {
+  const engine = new GameEngine();
+  const { state } = engine;
+  const cannery = MACHINES.find((machine) => machine.id === 'paste')!;
+  state.unlockedProducts.push('tomatoPaste');
+  state.upgrades.pasteMachine = 1;
+  state.shelfCapacities.tomatoPaste = 12;
+  state.player = farmStandSpot('tomato', 0);
+  expect(stockGuidance(state, 'tomatoPaste')?.position).toEqual(farmStandSpot('tomato', 0));
+  state.inventory.tomato = 2;
+  expect(stockGuidance(state, 'tomatoPaste')?.position).toEqual(machineStandSpot(cannery));
+  state.inventory.tomato = 0;
+  state.machines.paste.output = 2;
+  expect(stockGuidance(state, 'tomatoPaste')?.position).toEqual(machineStandSpot(cannery));
+  state.inventory.tomatoPaste = 1;
+  expect(stockGuidance(state, 'tomatoPaste')?.position).toEqual(shelfStandSpot(PRODUCTS.find(p => p.id === 'tomatoPaste')!));
+  expect(stockGuidance(state, 'cheese')).toBeNull();
+});
 
 it('gives the player a first stocking job after hiring, then retires the hint', () => {
   const e = new GameEngine(),

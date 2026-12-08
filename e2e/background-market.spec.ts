@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { GAME_CONFIG } from '../src/game/data/gameConfig';
+import { productById } from '../src/game/data/products';
 
 for (const viewport of [
   { width: 1440, height: 900 },
@@ -13,7 +14,7 @@ for (const viewport of [
     await page.waitForFunction(() => window.__MARKET__?.ready);
     await page.locator('#manage-button').click();
     await page.locator('#management-tab-goals').click();
-    const before = await page.evaluate((queueStart) => {
+    const before = await page.evaluate(({ queueStart, tomatoElapsed }) => {
       const { engine } = window.__MARKET__;
       const state = engine.state;
       state.cashier = true;
@@ -28,7 +29,7 @@ for (const viewport of [
         goal: 8,
         rewardXp: 100,
       });
-      Object.assign(state.farms.tomato.plots[0], { ready: 0, elapsed: 2900 });
+      Object.assign(state.farms.tomato.plots[0], { ready: 0, elapsed: tomatoElapsed });
       state.customers = [
         {
           id: 999,
@@ -44,7 +45,7 @@ for (const viewport of [
         },
       ];
       return { player: { ...state.player }, xp: state.xp, money: state.money };
-    }, GAME_CONFIG.queueStart);
+    }, { queueStart: GAME_CONFIG.queueStart, tomatoElapsed: productById('tomato')!.productionTime - 100 });
     await page.keyboard.down('d');
     await expect
       .poll(() => page.evaluate(() => window.__MARKET__.engine.state.farms.tomato.ready))

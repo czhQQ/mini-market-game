@@ -1,4 +1,5 @@
 import type { ControlBindings } from './data/movement';
+import type { RevenuePeriods } from './data/revenuePeriods';
 export type ProductId =
   | 'tomato'
   | 'egg'
@@ -14,7 +15,8 @@ export type ProductId =
   | 'wheat'
   | 'jam'
   | 'bread'
-  | 'carrotJuice';
+  | 'carrotJuice'
+  | 'fish';
 export type MachineId = 'paste' | 'coffee' | 'dairy' | 'grill' | 'kettle' | 'oven' | 'press';
 export type UpgradeId =
   | 'sprint'
@@ -25,7 +27,9 @@ export type UpgradeId =
   | 'corn'
   | 'cashier'
   | 'secondCashier'
+  | 'thirdCashier'
   | 'expansion'
+  | 'seafood'
   | 'tomatoPlots'
   | 'eggPlots'
   | 'cornPlots'
@@ -56,7 +60,7 @@ export interface Vec2 {
 export interface PlayerInput extends Vec2 {
   sprint?: boolean;
 }
-export type CashPointId = 'store' | 'second' | 'drive';
+export type CashPointId = 'store' | 'second' | 'third' | 'drive';
 export interface CashStack {
   amount: number;
   unattendedMs: number;
@@ -79,8 +83,9 @@ export interface SecurityState {
   recovered: number;
 }
 export type ItemCounts = Record<ProductId, number>;
-export type WorkerPriority = 'balanced' | 'shelves' | 'machines' | ProductId;
+export type WorkerPriority = 'balanced' | 'shelves' | 'machines' | 'fish-fry' | ProductId;
 export type ShopStyle = 'classic' | 'sunflower' | 'lavender';
+export type AvaOrderId = 'kitchen-prep' | 'community-dinner' | 'fish-supper';
 export interface BusinessContract {
   kind: 'produce' | 'variety' | 'drive';
   goals: ItemCounts;
@@ -96,6 +101,17 @@ export interface CareerState {
   claimed: string[];
   contractsCompleted: number;
   contract: BusinessContract | null;
+  avaOrders: {
+    active: { id: AvaOrderId; reserved: ItemCounts; remainingMs: number } | null;
+    refreshRemainingMs: number | null;
+    completed: AvaOrderId[];
+    displayPurchased: boolean;
+    lastResult: {
+      id: AvaOrderId;
+      status: 'delivered' | 'expired';
+      recoverable: ItemCounts;
+    } | null;
+  };
   regularVisits: Record<string, number>;
   accountantCheckpoint: number;
   cashierAwaySales: number;
@@ -178,7 +194,7 @@ export interface WorkerData {
   x: number;
   y: number;
   basket: ItemCounts;
-  task: 'idle' | 'harvest' | 'stock' | 'supply' | 'collect';
+  task: 'idle' | 'harvest' | 'stock' | 'supply' | 'collect' | 'buy-fry';
   product: ProductId | null;
   target: Vec2;
   plotIndex?: number;
@@ -197,6 +213,9 @@ export type CustomerState =
   | 'MOVING_TO_SECOND_CHECKOUT'
   | 'SECOND_QUEUEING'
   | 'SECOND_PAYING'
+  | 'MOVING_TO_THIRD_CHECKOUT'
+  | 'THIRD_QUEUEING'
+  | 'THIRD_PAYING'
   | 'LEAVING';
 export interface CustomerData {
   id: number;
@@ -216,6 +235,8 @@ export interface CustomerData {
   unhappy?: boolean;
   basketCapacity?: number;
   regularId?: string;
+  breakfastCombo?: boolean;
+  breakfastAddOn?: 'visiting' | 'collected';
   path: Vec2[];
 }
 export type DriveThroughState =
@@ -229,6 +250,11 @@ export interface DriveThroughOrder {
   color: number;
   requested: ItemCounts;
   delivered: ItemCounts;
+}
+export interface DriveRunnerData extends Vec2 {
+  basket: ItemCounts;
+  moving: boolean;
+  orderId: number | null;
 }
 export type AccountantPhase =
   'DESK' | 'TO_CASH' | 'PICKUP' | 'TO_DESK' | 'PAPERWORK' | 'TO_VAULT' | 'DEPOSIT' | 'RETURNING';
@@ -245,6 +271,22 @@ export interface OfficeState {
     elapsed: number;
   };
 }
+export interface MarketRhythmTotals {
+  orders: number;
+  featuredUnits: number;
+  revenue: number;
+}
+export interface MarketRhythmReport extends MarketRhythmTotals {
+  theme: ProductId[];
+}
+export interface MarketRhythmState {
+  enabled: boolean;
+  elapsedMs: number;
+  nextTheme: number;
+  theme: ProductId[];
+  peakTotals: MarketRhythmTotals;
+  lastReport: MarketRhythmReport | null;
+}
 export interface GameState {
   version: 2;
   layoutVersion: 5;
@@ -254,6 +296,7 @@ export interface GameState {
   shelves: ItemCounts;
   shelfCapacities: ItemCounts;
   farms: Record<ProductId, FarmState>;
+  fishery: { remainingMs: number };
   unlockedProducts: ProductId[];
   upgrades: Record<UpgradeId, number>;
   cashier: boolean;
@@ -261,6 +304,7 @@ export interface GameState {
   customers: CustomerData[];
   checkoutProgress: number;
   secondCheckoutProgress: number;
+  thirdCheckoutProgress: number;
   cashStacks: Record<CashPointId, CashStack>;
   security: SecurityState;
   sprintEnergy: number;
@@ -271,6 +315,7 @@ export interface GameState {
   activeUpgrade: UpgradeId | null;
   tutorialStep: number;
   totalEarned: number;
+  periodRevenue: RevenuePeriods;
   totalServed: number;
   totalHarvested: number;
   elapsed: number;
@@ -283,6 +328,8 @@ export interface GameState {
   lowPower: boolean;
   safePause: boolean;
   career: CareerState;
+  comboDisplay: { purchased: boolean; sold: number };
+  marketRhythm: MarketRhythmState;
   returnedStock: ItemCounts;
   totalWalkouts: number;
   rush: {
@@ -301,12 +348,14 @@ export interface GameState {
   accountantElapsed: number;
   office: OfficeState;
   driveThroughOrders: DriveThroughOrder[];
+  driveRunner: DriveRunnerData;
   driveThroughSpawnElapsed: number;
   driveThroughHandoffProgress: number;
   driveThroughCheckoutProgress: number;
   driveThroughServed: number;
 }
 export interface GameEvent {
+  saveImmediately?: true;
   handoff?: {
     actor: 'player' | number;
     product: ProductId;

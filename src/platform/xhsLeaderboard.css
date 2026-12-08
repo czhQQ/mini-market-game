@@ -1,0 +1,133 @@
+.market-xhs .rank-board .rank-periods {
+  display: flex;
+  padding: 4px;
+  margin: 0 0 10px;
+  background: #e9eddc;
+  border: 1px solid #d7e1c7;
+  border-radius: 13px;
+}
+.market-xhs .rank-board .rank-period {
+  flex: 1 1 0;
+  width: auto;
+  min-width: 0;
+  min-height: 44px;
+  padding: 5px 4px;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  color: #4b6548;
+  font-size: 13px;
+  font-weight: 700;
+}
+.market-xhs .rank-board .rank-period + .rank-period {
+  margin-left: 3px;
+}
+.market-xhs .rank-board .rank-period[aria-selected='true'] {
+  background: #fffaf0;
+  border-color: #d9e4c5;
+  box-shadow: 0 1px 2px #3b563119;
+  color: #264a2c;
+}
+.market-xhs .rank-board .rank-personal {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  padding: 12px;
+  color: #fffdf0;
+  background: #355b3f;
+  border: 1px solid #284c33;
+  border-radius: 13px;
+}
+.market-xhs .rank-board .rank-personal-column {
+  min-width: 0;
+}
+.market-xhs .rank-board .rank-personal-amount {
+  margin-left: 8px;
+  text-align: right;
+}
+.market-xhs .rank-board .rank-personal span {
+  display: block;
+  color: #f0eedb;
+  font-size: 11px;
+  line-height: 1.4;
+}
+.market-xhs .rank-board .rank-personal strong {
+  display: block;
+  margin-top: 4px;
+  font-size: 16px;
+  overflow-wrap: break-word;
+  font-variant-numeric: tabular-nums;
+}
+.market-xhs .rank-board .rank-example {
+  margin: 0 0 7px;
+  font-weight: 700;
+  font-size: 12px;
+  color: #76502d;
+}
+.market-xhs .rank-board .rank-status {
+  margin: 8px 0 0;
+  color: #475b42;
+  font-size: 12px;
+}
+.market-xhs .rank-board .rank-list {
+  margin-top: 8px;
+}
+.market-xhs .rank-board .rank-list li {
+  min-height: 36px;
+  padding: 4px 7px;
+  align-items: center;
+}
+.market-xhs .rank-board .rank-list li.rank-medalist {
+  margin-bottom: 4px;
+  border: 1px solid #e0e7d8;
+  border-radius: 9px;
+  font-weight: 700;
+}
+.market-xhs .rank-board .rank-list li.rank-medalist-1 {
+  background: #f6ecd0;
+  border-color: #e7d8b0;
+}
+.market-xhs .rank-board .rank-list li.rank-medalist-2 {
+  background: #edf1e5;
+  border-color: #d9e2cf;
+}
+.market-xhs .rank-board .rank-list li.rank-medalist-3 {
+  background: #f6eadf;
+  border-color: #ebd7c7;
+}
+.market-xhs .rank-board .rank-number {
+  flex: 0 0 25px;
+  min-width: 25px;
+  margin-right: 7px;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 700;
+}
+.market-xhs .rank-board .rank-medalist .rank-number {
+  min-height: 24px;
+  padding: 4px 0;
+  border-radius: 8px;
+}
+.market-xhs .rank-board .rank-medalist-1 .rank-number {
+  background: #e7c86f;
+  color: #523a16;
+}
+.market-xhs .rank-board .rank-medalist-2 .rank-number {
+  background: #cfdbc4;
+  color: #304634;
+}
+.market-xhs .rank-board .rank-medalist-3 .rank-number {
+  background: #e3be9f;
+  color: #563822;
+}
+.market-xhs .rank-board .rank-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.market-xhs .rank-board .rank-score {
+  flex: 0 0 auto;
+  margin-left: 6px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}

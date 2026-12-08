@@ -12,7 +12,8 @@ it('ships single-mesh painted Blender props, in local coordinates and without ex
   expect(glb.parser.json.asset.generator).toContain('Blender');
   expect(glb.parser.json.images ?? []).toHaveLength(0);
   for (const id of [
-    ...PRODUCTS.map((p) => p.id),
+    // Fish use shared procedural geometry in the pond and the tank.
+    ...PRODUCTS.filter(({ id }) => id !== 'fish').map(({ id }) => id),
     ...MACHINES.map((m) => 'machine_' + m.id),
     'cow',
     'hen',

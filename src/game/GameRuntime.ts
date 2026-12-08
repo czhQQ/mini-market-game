@@ -2,6 +2,9 @@ import { heldAction, CONTROL_ACTIONS } from './data/movement';
 import { t } from '../i18n';
 import { supportsKeyboardControls } from '../platform/input';
 import { GAME_CONFIG } from './data/gameConfig';
+import { AVA_HANDOFF_SPOT, avaAtHandoff, avaHandoffUnlocked } from './data/avaOrders';
+import { FISH_BANK, FISH_TANK, atFishBank, fisheryUnlocked } from './data/fishery';
+import type { GameState, ProductId, Vec2 } from './types';
 import type { AudioManager } from './managers/AudioManager';
 import { WorldRenderer } from './rendering/WorldRenderer';
 import { CanvasMarket } from './rendering/CanvasMarket';
@@ -10,7 +13,8 @@ import type { SaveSystem } from './systems/SaveSystem';
 import { FloatingText } from './ui/FloatingText';
 import type { Hud } from './ui/Hud';
 import { MobileControls } from './ui/MobileControls';
-import { guidanceTarget } from './systems/BusinessInsights';
+import { guidanceTarget, stockGuidance } from './systems/BusinessInsights';
+import { clearWalk, walkRoute } from './systems/Navigation';
 
 interface RuntimeServices {
   engine: GameEngine;
@@ -28,6 +32,8 @@ export class GameRuntime {
   private readonly guide = document.querySelector<HTMLElement>('#goal-guide')!;
   private readonly guideArrow = this.guide.querySelector<HTMLElement>('span')!;
   private readonly guideLabel = this.guide.querySelector('small')!;
+  private readonly fishNetProgress = document.querySelector<HTMLElement>('#fish-net-progress')!;
+  private readonly fishNetFill = this.fishNetProgress.querySelector<HTMLElement>('span')!;
   private viewport = { width: 1, height: 1 };
   private readonly keys = new Set<string>();
   private touchSprint = false;
@@ -38,6 +44,10 @@ export class GameRuntime {
   private animationTime = 0;
   private saveTimer = 0;
   private hudTimer = 0;
+  private markedLocation?:
+    | { target: 'ava'; waypoints: Vec2[] }
+    | { target: 'pond' | 'tank'; until: number }
+    | { target: 'stock'; product: ProductId; until: number };
   private renderTimer = 0;
   private paused = false;
   private controlsBlocked = false;
@@ -86,14 +96,13 @@ export class GameRuntime {
       },
       options,
     );
+    const releaseSprint = () => {
+      this.touchSprint = false;
+    };
     for (const name of ['pointerup', 'pointercancel', 'lostpointercapture'] as const)
-      sprintButton.addEventListener(
-        name,
-        () => {
-          this.touchSprint = false;
-        },
-        options,
-      );
+      sprintButton.addEventListener(name, releaseSprint, options);
+    window.addEventListener('resize', releaseSprint, options);
+    window.addEventListener('orientationchange', releaseSprint, options);
     sprintButton.addEventListener(
       'keydown',
       (event) => {
@@ -192,6 +201,7 @@ export class GameRuntime {
     this.services.engine.securityProtected = blocked;
     this.clearInput();
     this.updateGuide();
+    this.updateFishNetProgress();
   }
   private get suspended(): boolean {
     return this.paused || this.contextLost || document.hidden;
@@ -227,7 +237,9 @@ export class GameRuntime {
       this.animationTime += delta;
       const events = engine.drainEvents();
       let important = false;
+      let mustSave = false;
       for (const event of events) {
+        if (event.saveImmediately) mustSave = true;
         this.floating.show(event, this.animationTime);
         if (this.world instanceof WorldRenderer) this.world.showEvent(event);
         if (event.type !== 'notice') {
@@ -239,8 +251,12 @@ export class GameRuntime {
       }
       audio.update(delta);
       this.saveTimer += delta;
-      // Coalesce rapid harvest/stock events; explicit purchases and pagehide still flush.
-      if ((important && this.saveTimer >= 2000) || this.saveTimer >= GAME_CONFIG.saveInterval)
+      // Coalesce routine harvest/stock events, and flush each roadside transaction once.
+      if (
+        mustSave ||
+        (important && this.saveTimer >= 2000) ||
+        this.saveTimer >= GAME_CONFIG.saveInterval
+      )
         this.persist();
     }
     // Keep presenting while paused so resizing, camera easing, and test fixtures stay visible.
@@ -254,6 +270,7 @@ export class GameRuntime {
       // Project against the camera just rendered, including low-power frames.
       // The slower HUD cadence makes this world-anchored marker visibly jump.
       this.updateGuide();
+      this.updateFishNetProgress();
       this.renderTimer = 0;
     }
     this.floating.update(this.animationTime);
@@ -276,9 +293,68 @@ export class GameRuntime {
     this.services.hud.setSaved(accepted ? this.services.save.durability() : false);
   }
 
+  showAvaHandoff(): void {
+    this.markedLocation = { target: 'ava', waypoints: [] };
+    this.updateGuide();
+  }
+
+  showFisheryLocation(target: 'pond' | 'tank'): void {
+    this.markedLocation = { target, until: performance.now() + 20_000 };
+    this.updateGuide();
+  }
+
+  showMarketStock(product: ProductId): void {
+    this.markedLocation = { target: 'stock', product, until: performance.now() + 20_000 };
+    this.updateGuide();
+  }
+
+  private markedLocationTarget(state: GameState): ReturnType<typeof guidanceTarget> {
+    const marked = this.markedLocation;
+    if (!marked) return null;
+    if (marked.target === 'ava') {
+      if (avaHandoffUnlocked(state) && !avaAtHandoff(state)) {
+        const player = state.player;
+        if (!marked.waypoints.length || !clearWalk(state, player, marked.waypoints[0], 'manager')) {
+          marked.waypoints = walkRoute(state, player, AVA_HANDOFF_SPOT, 'manager');
+        }
+        while (
+          marked.waypoints.length > 1 &&
+          clearWalk(state, player, marked.waypoints[1], 'manager')
+        )
+          marked.waypoints.shift();
+        return { position: marked.waypoints[0] ?? AVA_HANDOFF_SPOT, label: 'Ava delivery table' };
+      }
+    } else if (marked.until > performance.now()) {
+      if (marked.target === 'stock') return stockGuidance(state, marked.product);
+      if (fisheryUnlocked(state)) {
+        const { x, y } = state.player;
+        const bounds = GAME_CONFIG.storeBounds;
+        const inStore = x > bounds.left && x < bounds.right && y > bounds.top && y < bounds.bottom;
+        if (marked.target === 'pond' && !atFishBank(state)) {
+          return {
+            position: inStore ? GAME_CONFIG.entranceOutside : FISH_BANK,
+            label: 'Fish pond',
+          };
+        }
+        if (
+          marked.target === 'tank' &&
+          Math.hypot(x - FISH_TANK.x, y - FISH_TANK.y) > GAME_CONFIG.interactionRadius
+        ) {
+          return {
+            position: inStore ? FISH_TANK : GAME_CONFIG.playerStart,
+            label: 'Live fish tank',
+          };
+        }
+      }
+    }
+    this.markedLocation = undefined;
+    return null;
+  }
+
   private updateGuide(): void {
     const guide = this.guide;
-    const target = guidanceTarget(this.services.engine.state);
+    const state = this.services.engine.state;
+    const target = this.markedLocationTarget(state) ?? guidanceTarget(state);
     guide.hidden = !target || this.controlsBlocked;
     if (!target || this.controlsBlocked) return;
     const projected = this.world.screenPosition(target.position.x, target.position.y, 0.15);
@@ -294,6 +370,25 @@ export class GameRuntime {
     this.guideArrow.style.transform = `rotate(${angle}deg)`;
     const guideText = t(target.label);
     if (this.guideLabel.textContent !== guideText) this.guideLabel.textContent = guideText;
+  }
+
+  private updateFishNetProgress(): void {
+    const { engine } = this.services;
+    const progress = engine.fishHarvestProgress;
+    if (progress === null || this.inputBlocked) {
+      this.fishNetProgress.hidden = true;
+      return;
+    }
+    const { x, y } = engine.state.player;
+    const point = this.world.screenPosition(x, y, 0);
+    this.fishNetProgress.hidden = !point.visible;
+    if (!point.visible) return;
+    this.fishNetProgress.style.left = `${point.x}px`;
+    this.fishNetProgress.style.top = `${point.y}px`;
+    this.fishNetFill.style.transform = `scaleX(${progress})`;
+    const percent = String(Math.round(progress * 100));
+    if (this.fishNetProgress.getAttribute('aria-valuenow') !== percent)
+      this.fishNetProgress.setAttribute('aria-valuenow', percent);
   }
 
   dispose(): void {

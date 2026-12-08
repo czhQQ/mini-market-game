@@ -1,8 +1,21 @@
 import { describe, expect, it } from 'vitest';
-import { shelfStandSpot, customerShelfSpot } from '../src/game/data/standSpots';
+import { shelfStandSpot, customerShelfSpot, farmStandSpot } from '../src/game/data/standSpots';
 import { GAME_CONFIG } from '../src/game/data/gameConfig';
+import {
+  AVA_DISPLAY,
+  AVA_HANDOFF,
+  AVA_HANDOFF_SPOT,
+  avaAtHandoff,
+} from '../src/game/data/avaOrders';
+import { FISH_BANK, FISH_POND, FISH_TANK } from '../src/game/data/fishery';
 import { MACHINES } from '../src/game/data/machines';
-import { FARM_PRODUCTS, PRODUCTS, plotPosition, emptyItems } from '../src/game/data/products';
+import {
+  FARM_PRODUCTS,
+  PRODUCTS,
+  plotPosition,
+  emptyItems,
+  productById,
+} from '../src/game/data/products';
 import { worldSolids, crossesRect } from '../src/game/data/worldLayout';
 import { GameEngine } from '../src/game/systems/GameEngine';
 import { canStand, clearWalk, walkRoute, exitRoute } from '../src/game/systems/Navigation';
@@ -44,12 +57,15 @@ function fullStore() {
 describe('compact store layout', () => {
   it('keeps busy shoppers and helpers outside walls and furniture throughout actual movement', () => {
     const state = fullStore();
+    state.career.avaOrders.completed.push('kitchen-prep');
+    state.career.avaOrders.displayPurchased = true;
     Object.assign(state.upgrades, {
       carts: 12,
       customers: 13,
       cashier: 5,
       helperSpeed: 9,
       helperCapacity: 4,
+      seafood: 1,
     });
     applyUpgradeEffects(state);
     const engine = new GameEngine(state);
@@ -58,12 +74,9 @@ describe('compact store layout', () => {
       const actors = [...state.customers, ...state.workers];
       const positions = new Map(actors.map((actor) => [actor, { x: actor.x, y: actor.y }]));
       engine.update(50);
-      for (const actor of actors) {
-        expect(
-          clearWalk(state, positions.get(actor)!, actor),
-          JSON.stringify({ time, actor }),
-        ).toBe(true);
-      }
+      for (const actor of actors)
+        if (!clearWalk(state, positions.get(actor)!, actor))
+          throw new Error(`Actor crossed furniture at ${time}ms: ${JSON.stringify(actor)}`);
       engine.drainEvents();
     }
     expect(state.totalServed).toBeGreaterThan(30);
@@ -80,6 +93,38 @@ describe('compact store layout', () => {
     expect(GAME_CONFIG.width).toBeGreaterThan(2000);
     expect(GAME_CONFIG.height).toBeGreaterThan(2300);
     expect(new Set(GAME_CONFIG.areaBounds).size).toBe(1);
+  });
+
+  it('keeps the seafood bank, stocking spot and waiting aisle connected after opening', () => {
+    const state = fullStore();
+    const fish = productById('fish')!;
+    expect(canStand(state, FISH_POND)).toBe(true);
+    expect(canStand(state, FISH_TANK)).toBe(true);
+    state.upgrades.seafood = 1;
+    applyUpgradeEffects(state);
+    expect(canStand(state, FISH_POND)).toBe(false);
+    expect(canStand(state, FISH_TANK)).toBe(false);
+
+    const destinations = [
+      FISH_BANK,
+      shelfStandSpot(fish),
+      GAME_CONFIG.entrance,
+      GAME_CONFIG.cashierSpot,
+      GAME_CONFIG.secondCashierSpot,
+      ...Array.from({ length: GAME_CONFIG.customerMax }, (_, index) =>
+        customerShelfSpot(fish, index),
+      ),
+    ];
+    for (const to of destinations) {
+      expect(canStand(state, to), JSON.stringify(to)).toBe(true);
+      for (const from of [FISH_BANK, GAME_CONFIG.entrance, GAME_CONFIG.secondCashierSpot]) {
+        const route = walkRoute(state, from, to);
+        expect(route.at(-1), JSON.stringify({ from, to })).toEqual(to);
+        expect(
+          route.every((point, index) => clearWalk(state, route[index - 1] ?? from, point)),
+        ).toBe(true);
+      }
+    }
   });
 
   it('routes between all shelves, plots, machines and checkout stations without crossing furniture or walls', () => {
@@ -131,6 +176,58 @@ describe('compact store layout', () => {
     }
     expect(clearWalk(state, { x: 1400, y: 1050 }, { x: 1400, y: 1150 })).toBe(false);
     expect(clearWalk(state, { x: 1050, y: 2390 }, { x: 1150, y: 2390 })).toBe(false);
+  });
+
+  it('reroutes around Ava furniture as it opens while preserving access to the handoff and both checkouts', () => {
+    const state = fullStore();
+    const pasteMachine = MACHINES.find((machine) => machine.id === 'paste')!;
+    const loadingSpot = { x: pasteMachine.position.x, y: pasteMachine.position.y + 65 };
+    state.upgrades.pasteMachine = 0;
+    applyUpgradeEffects(state);
+    expect(canStand(state, AVA_HANDOFF)).toBe(true);
+    state.upgrades.pasteMachine = 1;
+    applyUpgradeEffects(state);
+    expect(canStand(state, AVA_HANDOFF)).toBe(false);
+
+    expect(canStand(state, AVA_DISPLAY)).toBe(true);
+    state.career.avaOrders.completed.push('kitchen-prep');
+    state.career.avaOrders.displayPurchased = true;
+    expect(canStand(state, AVA_DISPLAY)).toBe(false);
+    state.player = AVA_HANDOFF_SPOT;
+    expect(canStand(state, AVA_HANDOFF_SPOT)).toBe(true);
+    expect(avaAtHandoff(state)).toBe(true);
+    const driveThrough = GAME_CONFIG.driveThroughWindow;
+    expect(
+      Math.hypot(AVA_HANDOFF.x - driveThrough.x, AVA_HANDOFF.y - driveThrough.y),
+    ).toBeGreaterThan(1000);
+    expect(clearWalk(state, GAME_CONFIG.customerSpawn, GAME_CONFIG.cartStation)).toBe(true);
+    expect(clearWalk(state, GAME_CONFIG.entranceOutside, GAME_CONFIG.cartStation)).toBe(true);
+    expect(clearWalk(state, GAME_CONFIG.cartStation, GAME_CONFIG.customerExit)).toBe(true);
+
+    state.upgrades.seafood = 1;
+    applyUpgradeEffects(state);
+
+    const destinations = [
+      AVA_HANDOFF_SPOT,
+      loadingSpot,
+      farmStandSpot('egg', 0),
+      FISH_BANK,
+      GAME_CONFIG.entranceOutside,
+      queuePosition(0),
+      GAME_CONFIG.secondQueueStart,
+    ];
+    for (const from of destinations) {
+      expect(canStand(state, from)).toBe(true);
+      for (const to of destinations) {
+        const route = walkRoute(state, from, to);
+        expect(route.at(-1)).toEqual(to);
+        let previous = from;
+        for (const point of route) {
+          expect(clearWalk(state, previous, point)).toBe(true);
+          previous = point;
+        }
+      }
+    }
   });
 
   it('relocates legacy saves once while preserving goods, wallet, upgrades, XP, orders and stolen cash', () => {

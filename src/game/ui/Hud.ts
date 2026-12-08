@@ -4,13 +4,17 @@ import { XhsGuidance } from '../../platform/xhsGuidance';
 import { html, t } from '../../i18n';
 import { PRODUCTS } from '../data/products';
 import { GAME_CONFIG } from '../data/gameConfig';
+import { avaAtHandoff, avaHandoffUnlocked, avaRecoverableCount } from '../data/avaOrders';
+import { atFishBank, fisheryUnlocked } from '../data/fishery';
 import { OFFICE, nearVaultDoor } from '../data/office';
 import { CASH_POINTS, uncollectedCash } from '../data/cashPoints';
 import { playerLevel, xpForLevel } from '../data/upgrades';
+import { avaClock } from './AvaOrderPanels';
 import { nextBusinessGoal, pinnedGoalView } from '../data/career';
 import { hasClaimableCareerRewards } from '../systems/CareerSystem';
 import type { GameState } from '../types';
 import { icon, productIcon } from './icons';
+import { refreshMarketRhythmNotice } from './MarketRhythmPanel';
 
 export interface HudActions {
   account(): void;
@@ -19,6 +23,10 @@ export interface HudActions {
   settings(): void;
   help(): void;
   manage(): void;
+  staff(): void;
+  avaHandoff(): void;
+  fisherySupplies(): void;
+  marketRhythm(): void;
 }
 
 export class Hud {
@@ -33,6 +41,9 @@ export class Hud {
   private soundButton: HTMLButtonElement;
   private pauseButton: HTMLButtonElement;
   private manageButton: HTMLButtonElement;
+  private avaHandoffButton: HTMLButtonElement;
+  private fisherySupplyButton: HTMLButtonElement;
+  private marketRhythmButton: HTMLButtonElement;
   private levelLabel: HTMLElement;
   private xpLabel: HTMLElement;
   private xpFill: HTMLElement;
@@ -48,8 +59,12 @@ export class Hud {
               <div class="money-card" aria-label="Collected money available to spend"><span class="coin" aria-hidden="true">$</span><strong id="money-value">$0</strong></div>
               <div class="level-card" title="Earn XP by serving customers and hiring an accountant"><span id="player-level">LV 1</span><div><span id="xp-label">0 / 100 XP</span><div class="xp-track" role="progressbar" aria-label="Player level progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="xp-fill"></span></div></div></div>
               <button class="manage-button" id="manage-button" aria-label="Manage market">${icon('manage', 18)} <span>Manage</span></button>
+              ${import.meta.env.MODE === 'xiaohongshu' ? `<div class="shop-quick-actions"><button type="button" class="shop-quick-action" id="staff-shortcut" aria-haspopup="dialog">${icon('worker', 16)} <span>Staff</span></button><button type="button" class="shop-quick-action" id="settings-button" aria-haspopup="dialog">${icon('settings', 16)} <span>Settings</span></button></div>` : ''}
               <span id="rush-status" class="rush-status" role="timer" hidden></span>
+              <button type="button" class="market-rhythm-notice" id="market-rhythm-notice" aria-label="Peak forecast" aria-haspopup="dialog" aria-controls="management-dialog" hidden><strong></strong><span data-market-notice-clock></span><span data-market-notice-products aria-hidden="true"></span></button>
               <span id="cash-ready" class="cash-ready" hidden></span>
+              <button class="manage-button ava-handoff-button" id="ava-handoff-button" type="button" aria-haspopup="dialog" aria-controls="ava-handoff-dialog" hidden>${icon('basket', 17)} <span data-ava-notice-label>Delivery table</span><strong data-ava-notice-clock hidden></strong></button>
+              <button class="manage-button fishery-supply-button" id="fishery-supply-button" aria-haspopup="dialog" aria-controls="fishery-supply-dialog" hidden>${icon('basket', 17)} <span>Fishery supplies</span></button>
             </div>
             <div class="hud-right">
               <div class="basket-card"><button class="basket-heading" id="inventory-toggle" aria-label="Show basket contents" aria-expanded="false" aria-controls="inventory-detail"><span>${icon('basket', 17)} Basket</span><span id="basket-count">0 / 8</span>${icon('chevron', 12)}</button><div id="inventory-items" class="inventory-items"></div><div id="inventory-detail" class="inventory-detail" hidden></div></div>
@@ -60,13 +75,14 @@ export class Hud {
                 <button class="icon-button" id="help-button" aria-label="How to play" title="How to play">${icon('help')}</button>
                 <button class="icon-button" id="sound-button" aria-label="Turn sound off" title="Sound on">${icon('sound')}</button>
                 <button class="icon-button" id="pause-button" aria-label="Pause game" title="Pause">${icon('pause')}</button>
-                <button class="icon-button" id="settings-button" aria-label="Open settings" title="Settings">${icon('settings')}</button>
+                ${import.meta.env.MODE === 'xiaohongshu' ? '' : `<button class="icon-button" id="settings-button" aria-label="Open settings" title="Settings">${icon('settings')}</button>`}
                 </div>
               </nav>
             </div>
           </div>
           <div class="objective"><span class="objective-spark">${icon('leaf', 21)}</span><div id="objective-text"></div></div>
           <div id="goal-guide" class="goal-guide" hidden aria-live="off"><span>➜</span><small></small></div>
+          <div id="fish-net-progress" class="fish-net-progress" role="progressbar" aria-label="Netting fish" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" hidden><span></span></div>
           <div id="security-banner" class="security-banner" role="status" aria-live="polite" hidden></div>
           <button id="sprint-button" class="sprint-button" aria-label="Hold to sprint" title="Hold to sprint"><span>Sprint</span><small>Hold</small><span class="sprint-track"><span id="sprint-energy"></span></span></button>
           <div id="joystick" class="joystick" aria-label="Touch movement joystick"><div class="joystick-knob">${icon('close', 22)}</div></div>
@@ -79,6 +95,8 @@ export class Hud {
       <dialog id="settings-dialog" class="game-dialog"></dialog>
       <dialog id="account-dialog" class="game-dialog account-dialog" aria-label="Player account"></dialog>
       <dialog id="management-dialog" class="game-dialog management-dialog" aria-label="Manage market"></dialog>
+      <dialog id="ava-handoff-dialog" class="game-dialog ava-handoff-dialog" aria-labelledby="ava-handoff-title"></dialog>
+      <dialog id="fishery-supply-dialog" class="game-dialog fishery-supply-dialog" aria-labelledby="fishery-title"></dialog>
       <div class="sr-only" id="announcements" aria-live="polite" role="status"></div>
     `);
     this.money = root.querySelector('#money-value')!;
@@ -90,6 +108,9 @@ export class Hud {
     this.soundButton = root.querySelector('#sound-button')!;
     this.pauseButton = root.querySelector('#pause-button')!;
     this.manageButton = root.querySelector('#manage-button')!;
+    this.avaHandoffButton = root.querySelector('#ava-handoff-button')!;
+    this.fisherySupplyButton = root.querySelector('#fishery-supply-button')!;
+    this.marketRhythmButton = root.querySelector('#market-rhythm-notice')!;
     this.levelLabel = root.querySelector('#player-level')!;
     this.xpLabel = root.querySelector('#xp-label')!;
     this.xpFill = root.querySelector('#xp-fill')!;
@@ -101,6 +122,10 @@ export class Hud {
     root.querySelector('#settings-button')!.addEventListener('click', actions.settings);
     root.querySelector('#help-button')!.addEventListener('click', actions.help);
     this.manageButton.addEventListener('click', actions.manage);
+    root.querySelector('#staff-shortcut')?.addEventListener('click', actions.staff);
+    this.avaHandoffButton.addEventListener('click', actions.avaHandoff);
+    this.fisherySupplyButton.addEventListener('click', actions.fisherySupplies);
+    this.marketRhythmButton.addEventListener('click', actions.marketRhythm);
     root.querySelector('#toolbar-toggle')!.addEventListener('click', () => {
       const toolbar = root.querySelector('.toolbar')!;
       const open = toolbar.classList.toggle('expanded');
@@ -119,9 +144,43 @@ export class Hud {
   }
 
   update(state: GameState): void {
+    const onShopFloor =
+      !document.hidden && !document.querySelector('dialog[open], #pause-overlay:not([hidden])');
+    refreshMarketRhythmNotice(this.marketRhythmButton, state, onShopFloor);
+    const nearby = avaAtHandoff(state);
+    const activeAva = state.career.avaOrders.active;
+    const recoverableAva = avaRecoverableCount(state) > 0;
+    this.avaHandoffButton.hidden =
+      !onShopFloor || !avaHandoffUnlocked(state) || (!nearby && !activeAva && !recoverableAva);
+    if (!this.avaHandoffButton.hidden) {
+      const label = t(
+        nearby
+          ? recoverableAva
+            ? 'Reclaim goods'
+            : 'Delivery table'
+          : recoverableAva
+            ? 'Find goods to reclaim'
+            : 'Find delivery table',
+      );
+      const clock = activeAva ? avaClock(activeAva.remainingMs) : '';
+      const text = this.avaHandoffButton.querySelector<HTMLElement>('[data-ava-notice-label]')!;
+      const timer = this.avaHandoffButton.querySelector<HTMLElement>('[data-ava-notice-clock]')!;
+      if (text.textContent !== label) text.textContent = label;
+      if (timer.textContent !== clock) timer.textContent = clock;
+      timer.hidden = !clock;
+      this.avaHandoffButton.classList.toggle(
+        'is-urgent',
+        recoverableAva || Boolean(activeAva && activeAva.remainingMs <= 15_000),
+      );
+      const target = nearby ? 'ava-handoff-dialog' : 'goal-guide';
+      if (this.avaHandoffButton.getAttribute('aria-controls') !== target) {
+        this.avaHandoffButton.setAttribute('aria-controls', target);
+        if (nearby) this.avaHandoffButton.setAttribute('aria-haspopup', 'dialog');
+        else this.avaHandoffButton.removeAttribute('aria-haspopup');
+      }
+    }
+    this.fisherySupplyButton.hidden = !onShopFloor || !fisheryUnlocked(state) || !atFishBank(state);
     if (this.mobileGuidance) {
-      const onShopFloor =
-        !document.hidden && !document.querySelector('dialog[open], #pause-overlay:not([hidden])');
       const tip = this.mobileGuidance.update(state, performance.now(), onShopFloor);
       this.objectiveCard.hidden = state.tutorialStep >= 6 && !tip;
       if (tip && tip !== this.shownTip) {
@@ -219,6 +278,7 @@ export class Hud {
       ) < 85;
     const pin = pinnedGoalView(state);
     const key = [
+      this.shownTip?.title,
       state.career.cashierStockLesson,
       pin?.title,
       pin?.detail,
@@ -307,7 +367,7 @@ export class Hud {
             : 3
           : Math.min(state.tutorialStep, hints.length - 1)
       ];
-    if (state.tutorialStep < 6) {
+    if (state.tutorialStep < 6 && !this.shownTip) {
       this.hint.innerHTML = html(`<strong>${hint[0]}</strong><span>${hint[1]}</span>`);
     } else if (!this.mobileGuidance) {
       const goal =

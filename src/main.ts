@@ -7,9 +7,12 @@ import { openPlatform } from './platform/browser';
 import { supportsKeyboardControls } from './platform/input';
 import { helpContent } from './game/ui/HelpPanel';
 import { GAME_CONFIG } from './game/data/gameConfig';
+import { avaAtHandoff, avaHandoffUnlocked, avaRecoverableCount } from './game/data/avaOrders';
+import { atFishBank, fisheryUnlocked } from './game/data/fishery';
 import { CAMERA_ZOOM, clampCameraZoom } from './game/data/cameraConfig';
 import { MACHINES, equipmentSpeed } from './game/data/machines';
-import { plotCount, PRODUCTS } from './game/data/products';
+import { marketRhythmUnlocked, marketRhythmView } from './game/data/marketRhythm';
+import { plotCount, productById, PRODUCTS } from './game/data/products';
 import {
   playerLevel,
   UPGRADES,
@@ -32,6 +35,15 @@ import { GameEngine } from './game/systems/GameEngine';
 import { Hud } from './game/ui/Hud';
 import { icon, productIcon } from './game/ui/icons';
 import { goalsPanel, insightPanel, productionPanel, staffPanel } from './game/ui/BusinessPanels';
+import {
+  avaHandoffPanel,
+  avaOrdersPanel,
+  avaPanelStateKey,
+  refreshAvaOrdersPanel,
+} from './game/ui/AvaOrderPanels';
+import { fisheryPanel, fisherySupplyPanel, refreshFisheryPanel } from './game/ui/FisheryPanels';
+import { marketSettingsPanel } from './game/ui/MarketSettingsPanel';
+import { marketRhythmPanel, refreshMarketRhythmPanel } from './game/ui/MarketRhythmPanel';
 import { recommendedUpgrades } from './game/systems/BusinessInsights';
 import { hasClaimableCareerRewards } from './game/systems/CareerSystem';
 import { RUSH_TIERS, rushRequirement, type RushTier } from './game/systems/RushHourSystem';
@@ -73,7 +85,14 @@ async function openMarket(): Promise<void> {
     pause: () => setPaused(!paused),
     settings: () => showDialog('settings'),
     help: () => showDialog('help'),
-    manage: showManagement,
+    manage: () => showManagement(),
+    staff: () => showManagement('staff'),
+    avaHandoff: showAvaHandoff,
+    fisherySupplies: showFisherySupplies,
+    marketRhythm: () => {
+      showManagement('goals');
+      document.querySelector<HTMLElement>('#market-rhythm-heading')?.focus({ preventScroll: true });
+    },
   });
   let runtime: GameRuntime;
   try {
@@ -82,7 +101,11 @@ async function openMarket(): Promise<void> {
       save,
       audio,
       hud,
-      refreshMenus: refreshManagement,
+      refreshMenus: () => {
+        refreshManagement();
+        refreshAvaHandoff();
+        if (fisheryDialog.open) refreshFisheryPanel(fisheryDialog, engine.state);
+      },
     });
     ready = true;
     document.querySelector('#loading')!.remove();
@@ -142,18 +165,11 @@ async function openMarket(): Promise<void> {
     const dialog = document.querySelector<HTMLDialogElement>('#settings-dialog')!;
     dialogWasPaused = paused;
     setPaused(true);
-    const zoomPercent = Math.round(engine.state.cameraZoom * 100);
+    dialog.classList.toggle('market-settings-dialog', kind === 'settings');
     dialog.innerHTML = html(
-      `<div class="dialog-heading"><h2>${kind === 'settings' ? 'Make yourself at home.' : 'Small steps. Fresh starts.'}</h2><button class="icon-button" id="dialog-close" aria-label="Close dialog">${icon('close')}</button></div>` +
-        (kind === 'help'
-          ? '<p>Gold footprint circles show a place to stand. They turn green when you are close enough to collect, stock, or load items.</p>'
-          : '') +
-        (kind === 'settings'
-          ? `<section class="zoom-setting" aria-label="Camera settings"><div class="zoom-heading"><label for="camera-zoom">Camera zoom</label><output id="camera-zoom-value" for="camera-zoom">${zoomPercent}%</output></div><input id="camera-zoom" type="range" min="${CAMERA_ZOOM.min * 100}" max="${CAMERA_ZOOM.max * 100}" step="${CAMERA_ZOOM.step * 100}" value="${zoomPercent}" aria-valuetext="${zoomPercent}% zoom" aria-describedby="camera-zoom-hint"><div class="zoom-scale" aria-hidden="true"><span>Wider view</span><span>Closer view</span></div><div class="zoom-actions"><small id="camera-zoom-hint">Applies immediately and saves on this device.</small><button id="reset-zoom" class="secondary-button" ${engine.state.cameraZoom === CAMERA_ZOOM.default ? 'disabled' : ''}>Reset zoom</button></div></section>`
-          : '') +
-        (kind === 'help'
-          ? helpContent()
-          : `<div class="setting-row"><span>Market sounds<small>Original melodies & little rewards</small></span><button id="dialog-sound" class="secondary-button">${engine.state.soundEnabled ? 'Sound on' : 'Sound off'}</button></div><div class="setting-row audio-setting"><label for="effects-volume">Sound effects<small>Pickups, stocking and register chimes</small></label><input id="effects-volume" type="range" min="0" max="100" value="${Math.round(engine.state.effectsVolume * 100)}" aria-label="Sound effects volume"></div><div class="setting-row audio-setting"><label for="music-volume">Background music<small>Cheerful original tune · set to 0 to mute</small></label><input id="music-volume" type="range" min="0" max="100" value="${Math.round(engine.state.musicVolume * 100)}" aria-label="Background music volume"></div><div class="setting-row"><span>Your little business<small>${engine.state.totalServed} customers · $${engine.state.totalEarned} lifetime earned</small></span>${icon('leaf')}</div><div class="setting-row"><span>A fresh beginning<small>Erase this device’s market progress</small></span><button id="reset-button" class="danger-button">Reset game</button></div><p>Your market is saved automatically in this browser. Clearing browser data also clears your save.</p>`),
+      kind === 'settings'
+        ? marketSettingsPanel(engine.state)
+        : `<div class="dialog-heading"><h2>Small steps. Fresh starts.</h2><button class="icon-button" id="dialog-close" aria-label="Close dialog">${icon('close')}</button></div><p>Gold footprint circles show a place to stand. They turn green when you are close enough to collect, stock, or load items.</p>${helpContent()}`,
     );
     dialog.querySelector('#dialog-close')!.addEventListener('click', () => dialog.close());
     if (kind === 'settings')
@@ -252,15 +268,141 @@ async function openMarket(): Promise<void> {
     },
   ];
 
-  function showManagement(): void {
+  function showManagement(category?: ManagementCategory): void {
     if (!ready || document.querySelector('dialog[open]')) return;
+    const dialog = document.querySelector<HTMLDialogElement>('#management-dialog')!;
+    if (category) {
+      managementCategory = category;
+      const content = dialog.querySelector<HTMLElement>('.management-content');
+      if (content) content.scrollTop = 0;
+    }
     managementWasPaused = paused;
     managementSessionActive = true;
     managementMessage = '';
     setPaused(true);
     renderManagement();
-    document.querySelector<HTMLDialogElement>('#management-dialog')!.showModal();
+    dialog.showModal();
   }
+
+  const handoffDialog = document.querySelector<HTMLDialogElement>('#ava-handoff-dialog')!;
+  let handoffWasPaused = false;
+  let handoffStateKey = '';
+
+  function renderAvaHandoff(): void {
+    handoffDialog.innerHTML = html(avaHandoffPanel(engine.state));
+    handoffStateKey = avaPanelStateKey(engine.state);
+  }
+
+  function refreshAvaHandoff(): void {
+    if (!handoffDialog.open) return;
+    if (handoffStateKey !== avaPanelStateKey(engine.state)) {
+      const activeId = document.activeElement?.id;
+      renderAvaHandoff();
+      const active = activeId && document.getElementById(activeId);
+      const focus =
+        active && handoffDialog.contains(active)
+          ? active
+          : handoffDialog.querySelector<HTMLElement>('#ava-handoff-close');
+      focus?.focus({ preventScroll: true });
+    }
+    refreshAvaOrdersPanel(handoffDialog, engine.state);
+  }
+
+  function showAvaHandoff(): void {
+    if (!ready || document.querySelector('dialog[open]') || !avaHandoffUnlocked(engine.state))
+      return;
+    if (!avaAtHandoff(engine.state)) {
+      runtime.showAvaHandoff();
+      return;
+    }
+    handoffWasPaused = paused;
+    setPaused(true);
+    renderAvaHandoff();
+    handoffDialog.showModal();
+  }
+
+  handoffDialog.addEventListener('close', () => {
+    if (!handoffWasPaused) setPaused(false);
+    hud.update(engine.state);
+  });
+  handoffDialog.addEventListener('click', (event) => {
+    const button = (event.target as Element).closest<HTMLButtonElement>('button');
+    if (!button || button.disabled) return;
+    if (button.id === 'ava-handoff-close') {
+      handoffDialog.close();
+      return;
+    }
+    let message: string;
+    if (button.id === 'ava-reclaim' && engine.avaOrders.reclaim() > 0) {
+      message = avaRecoverableCount(engine.state)
+        ? 'Some goods reclaimed. Come back with space in your basket.'
+        : 'All goods reclaimed. Ava will post a new order.';
+    } else if (button.id === 'ava-buy-combo' && engine.buyComboDisplay()) {
+      message = 'Combo display placed by the entrance.';
+    } else {
+      return;
+    }
+    runtime.persist();
+    hud.update(engine.state);
+    renderAvaHandoff();
+    handoffDialog.querySelector('#ava-handoff-feedback')!.textContent = t(message);
+    const nextAction =
+      handoffDialog.querySelector<HTMLButtonElement>('#ava-reclaim:not(:disabled)') ??
+      handoffDialog.querySelector<HTMLButtonElement>('#ava-handoff-close');
+    nextAction?.focus({ preventScroll: true });
+  });
+
+  const fisheryDialog = document.querySelector<HTMLDialogElement>('#fishery-supply-dialog')!;
+  let fisheryWasPaused = false;
+
+  function showFisherySupplies(): void {
+    const state = engine.state;
+    if (
+      !ready ||
+      document.querySelector('dialog[open]') ||
+      !fisheryUnlocked(state) ||
+      !atFishBank(state)
+    )
+      return;
+    fisheryWasPaused = paused;
+    setPaused(true);
+    fisheryDialog.innerHTML = html(fisherySupplyPanel(state));
+    refreshFisheryPanel(fisheryDialog, state);
+    fisheryDialog.showModal();
+  }
+
+  fisheryDialog.addEventListener('close', () => {
+    if (!fisheryWasPaused) setPaused(false);
+    hud.update(engine.state);
+  });
+  fisheryDialog.addEventListener('click', (event) => {
+    const button = (event.target as Element).closest<HTMLButtonElement>('button');
+    if (!button || button.disabled) return;
+    if (button.id === 'fishery-close') {
+      fisheryDialog.close();
+      return;
+    }
+    if (button.id === 'supply-find-fish-tank') {
+      fisheryDialog.close();
+      runtime.showFisheryLocation('tank');
+      return;
+    }
+    const fry = button.id === 'buy-fish-fry';
+    const changed = fry
+      ? engine.fishery.buyFry()
+      : button.dataset.buyFish !== undefined &&
+        engine.fishery.buyFish(Number(button.dataset.buyFish));
+    if (changed) {
+      runtime.persist();
+      hud.update(engine.state);
+      const notice = fisheryDialog.querySelector<HTMLElement>('#fishery-notice');
+      if (notice) {
+        notice.textContent = t(fry ? 'Fish fry added.' : 'Fresh fish purchased.');
+        notice.hidden = false;
+      }
+    }
+    refreshFisheryPanel(fisheryDialog, engine.state);
+  });
 
   function upgradePresentation(upgrade: UpgradeDefinition): {
     current: string;
@@ -277,7 +419,9 @@ async function openMarket(): Promise<void> {
       detail: upgrade.description,
       level: `LEVEL ${level} / ${upgrade.maxLevel}`,
     };
-    const farm = PRODUCTS.find((product) => product.plotUpgrade === upgrade.id);
+    const farm = PRODUCTS.find(
+      (product) => product.id !== 'fish' && product.plotUpgrade === upgrade.id,
+    );
     if (farm) {
       const plots = plotCount(state, farm.id);
       const unit =
@@ -321,11 +465,15 @@ async function openMarket(): Promise<void> {
         result.detail =
           'Add four spaces to every shelf at player levels 3, 10, 20, 30 and 40. Maximum: 8 rows, 32 items. Keep your existing stock.';
         break;
+      case 'seafood':
+        result.current = level ? 'Unlocked' : 'Locked';
+        result.next = 'Fish pond + Live fish tank';
+        break;
       case 'carts':
         result.current = `${GAME_CONFIG.customerStartCarts + level} carts`;
         result.next = `${GAME_CONFIG.customerStartCarts + next} carts`;
         result.detail =
-          'Start with 3 carts and buy one more at a time. After 10 carts, unlock another every two player levels from level 20. Reach 50 carts at player level 98.';
+          'Start with 3 carts. Unlock carts 11 and 12 at player levels 13 and 15. Carts are ready to use again as soon as shoppers return them.';
         break;
       case 'expansion': {
         const areas = [
@@ -349,13 +497,14 @@ async function openMarket(): Promise<void> {
                   : 'All four departments are open. Keep improving your farms, machines, and staff.';
         break;
       }
-      case 'corn':
+      case 'corn': {
+        const corn = productById('corn')!;
         result.current = level ? 'Corn unlocked' : 'Not planted';
         result.next = '1 corn plot';
         result.level = level ? 'UNLOCKED' : 'NEW PRODUCT';
-        result.detail =
-          'The first plot grows 2 corn every 5s. Add more with the Corn plots upgrade.';
+        result.detail = `Each plot produces ${corn.yieldPerPlot} corn every ${corn.productionTime / 1000}s. ${corn.maxPlots} maximum.`;
         break;
+      }
       case 'machineSpeed':
         result.current = `${equipmentSpeed(level).toFixed(2)}× production speed`;
         result.next = `${equipmentSpeed(next).toFixed(2)}× production speed`;
@@ -395,7 +544,13 @@ async function openMarket(): Promise<void> {
         result.current = level ? '2 staffed checkouts' : '1 checkout';
         result.next = 'Second cashier + cash pile';
         result.detail =
-          'Unlock at player level 20 after hiring your first cashier. The second employee shares cashier speed upgrades and serves from the same queue. Each has a separate cash pile with no storage limit; collect both yourself.';
+          'Unlocks at level 12 after hiring your first cashier. The second cashier serves the same queue and has a separate cash pile.';
+        break;
+      case 'thirdCashier':
+        result.current = level ? '3 staffed checkouts' : '2 staffed checkouts';
+        result.next = 'Third cashier + cash pile';
+        result.detail =
+          'Unlocks at level 18 after opening the second checkout. The third cashier serves the same queue and has a separate cash pile.';
         break;
       case 'customers':
         result.current = level ? `+${level * 20}% arrivals` : 'Not hired';
@@ -492,6 +647,9 @@ async function openMarket(): Promise<void> {
     const tab = managementTabs.find((entry) => entry.id === managementCategory)!;
     const state = engine.state;
     const recommended = recommendedUpgrades(state);
+    const showingStaff = managementCategory === 'staff';
+    const assignments = showingStaff ? staffPanel(state) : '';
+    const staffPriority = (id: UpgradeId) => (id === 'cashier' ? 2 : id === 'helpers' ? 1 : 0);
     const rushCard = `<section class="rush-card" aria-label="Rush hour challenge">
     <div><strong>Optional rush hour · 90 seconds</strong><p>Pick a challenge that fits your shop. No cash penalty. ${state.safePause ? 'Safe pause freezes challenge timers in menus.' : 'Timers keep running in Manage.'}</p></div>
     <fieldset class="rush-choices"><legend>Challenge</legend><div class="rush-choice-grid">${RUSH_TIERS.map(
@@ -503,14 +661,15 @@ async function openMarket(): Promise<void> {
     <div class="rush-card-footer"><small id="management-rush-result" role="status"></small><button id="start-rush" class="primary-button"></button></div>
   </section>`;
     dialog.innerHTML =
-      html(`<div class="management-header"><div><span class="eyebrow">YOUR LITTLE BUSINESS</span><h2>Make room to grow.</h2></div><button class="icon-button" id="management-close" aria-label="Close management">${icon('close')}</button></div>
+      html(`<div class="management-header"><h2>Manage market</h2><button class="icon-button" id="management-close" aria-label="Close management">${icon('close')}</button></div>
     <div class="management-summary"><span>${icon('coin', 18)} <strong id="management-money">$${state.money.toLocaleString()}</strong></span><span>${icon('star', 16)} <span id="management-xp"></span></span><span>${state.workers.length} ${state.workers.length === 1 ? 'helper' : 'helpers'} working</span></div>
     <div class="management-tabs" role="tablist" aria-label="Management categories">${managementTabs.map((entry) => `<button id="management-tab-${entry.id}" role="tab" aria-selected="${entry.id === managementCategory}" aria-controls="management-panel" tabindex="${entry.id === managementCategory ? 0 : -1}" data-category="${entry.id}">${icon(entry.icon, 18)}${entry.title}</button>`).join('')}</div>
-    <div class="management-content" id="management-panel" role="tabpanel" aria-labelledby="management-tab-${managementCategory}" tabindex="0">${managementCategory === 'goals' ? `${goalsPanel(state)}${rushCard}<details class="future-upgrades"><summary>Player-level roadmap</summary>${progressionOverview()}</details>` : insightPanel(state)}${managementCategory === 'staff' ? staffPanel(state) : ''}${managementCategory === 'machines' ? productionPanel(state) : ''}<p class="management-intro">${tab.subtitle}</p><div class="upgrade-grid">${UPGRADES.filter(
+    <div class="management-content" id="management-panel" role="tabpanel" aria-labelledby="management-tab-${managementCategory}" tabindex="0">${managementCategory === 'goals' ? `${marketRhythmPanel(state)}${avaOrdersPanel(state)}${goalsPanel(state)}${rushCard}<details class="future-upgrades"><summary>Player-level roadmap</summary>${progressionOverview()}</details>` : showingStaff ? '' : insightPanel(state)}${managementCategory === 'machines' ? productionPanel(state) : ''}${managementCategory === 'farms' ? fisheryPanel(state) : ''}${showingStaff ? '' : `<p class="management-intro">${tab.subtitle}</p>`}<div class="upgrade-grid">${UPGRADES.filter(
       (upgrade) => upgrade.category === managementCategory,
     )
       .sort(
         (a, b) =>
+          (showingStaff ? staffPriority(b.id) - staffPriority(a.id) : 0) ||
           Number(upgradeAvailable(state, b.id)) - Number(upgradeAvailable(state, a.id)) ||
           Number(recommended.includes(b.id)) - Number(recommended.includes(a.id)),
       )
@@ -520,6 +679,7 @@ async function openMarket(): Promise<void> {
         const available = upgradeAvailable(state, upgrade.id);
         const cost = upgradeCost(state, upgrade.id);
         const affordable = state.money >= cost;
+        const primaryStaff = showingStaff && staffPriority(upgrade.id) > 0;
         const product = PRODUCTS.find((entry) => entry.id === upgrade.icon);
         const buttonLabel = maxed
           ? 'Fully upgraded'
@@ -529,25 +689,21 @@ async function openMarket(): Promise<void> {
               : 'Unlock first'
             : !affordable
               ? `Need $${(cost - state.money).toLocaleString()} more`
-              : state.upgrades[upgrade.id] === 0 &&
-                  [
-                    'cashier',
-                    'customers',
-                    'accountant',
-                    'helpers',
-                    'driveRunner',
-                    'driveCashier',
-                  ].includes(upgrade.id)
+              : upgrade.id === 'helpers' ||
+                  (state.upgrades[upgrade.id] === 0 &&
+                    ['cashier', 'customers', 'accountant', 'driveRunner', 'driveCashier'].includes(
+                      upgrade.id,
+                    ))
                 ? `Hire · $${cost.toLocaleString()}`
-                : `Buy · $${cost.toLocaleString()}`;
-        const card = `<article class="upgrade-card ${maxed ? 'maxed' : ''} ${available ? '' : 'unavailable'}" data-upgrade="${upgrade.id}"><div class="upgrade-card-heading"><span class="upgrade-symbol">${product ? productIcon(product.id) : icon(upgrade.icon, 25)}</span><div><small>${recommended.includes(upgrade.id) ? 'SUGGESTED · ' : ''}${presentation.level}</small><h3>${upgrade.name}</h3></div></div><div class="upgrade-effect"><span>${presentation.current}</span>${maxed ? icon('check', 16) : `${icon('arrow', 16)}<strong>${presentation.next}</strong>`}</div><p>${presentation.detail}</p>${!available && !maxed ? `<div class="upgrade-requirement">${icon('lock', 13)} Requires ${upgradeRequirement(upgrade)}</div>` : ''}<div class="upgrade-purchase"><span class="upgrade-cost">${maxed ? 'All set' : `$${cost.toLocaleString()}`}</span><button id="buy-${upgrade.id}" class="upgrade-buy" data-buy-upgrade="${upgrade.id}" ${maxed || !available || !affordable ? 'disabled' : ''} aria-label="${maxed ? `${upgrade.name}: fully upgraded` : `Buy ${upgrade.name} for $${cost}`}">${buttonLabel}</button></div></article>`;
-        return !available && !maxed
-          ? `<details class="locked-upgrade"><summary>${upgrade.name}<small>${upgradeRequirement(upgrade)}</small></summary>${card}</details>`
+                : `${state.upgrades[upgrade.id] > 0 ? 'Upgrade' : 'Buy'} · $${cost.toLocaleString()}`;
+        const card = `<article class="upgrade-card ${primaryStaff ? 'staff-primary-card' : ''} ${maxed ? 'maxed' : ''} ${available ? '' : 'unavailable'}" data-upgrade="${upgrade.id}"><div class="upgrade-card-heading"><span class="upgrade-symbol">${product ? productIcon(product.id) : icon(upgrade.icon, 25)}</span><div><small>${recommended.includes(upgrade.id) ? 'SUGGESTED · ' : ''}${presentation.level}</small><h3>${upgrade.name}</h3></div></div><div class="upgrade-effect"><span>${presentation.current}</span>${maxed ? icon('check', 16) : `${icon('arrow', 16)}<strong>${presentation.next}</strong>`}</div><p>${presentation.detail}</p>${!available && !maxed ? `<div class="upgrade-requirement">${icon('lock', 13)} Requires ${upgradeRequirement(upgrade)}</div>` : ''}<div class="upgrade-purchase"><span class="upgrade-cost">${maxed ? 'All set' : `$${cost.toLocaleString()}`}</span><button id="buy-${upgrade.id}" class="upgrade-buy" data-buy-upgrade="${upgrade.id}" ${maxed || !available || !affordable ? 'disabled' : ''} aria-label="${maxed ? `${upgrade.name}: fully upgraded` : `Buy ${upgrade.name} for $${cost}`}">${buttonLabel}</button></div></article>`;
+        return !available && !maxed && !primaryStaff
+          ? `<details class="locked-upgrade"><summary>${upgrade.name}<small class="upgrade-preview-effect">${presentation.next} · $${cost.toLocaleString()}</small><small>${upgradeRequirement(upgrade)}</small></summary>${card}</details>`
           : card;
       })
       .join(
         '',
-      )}</div></div><div id="management-status" class="management-status" role="status" aria-live="polite">${managementMessage || (state.safePause ? 'Safe pause is on. Your market and timers are paused.' : 'Your market keeps running. Theft is protected while menus are open.')}</div>`);
+      )}</div>${assignments ? `<details class="staff-plan-details"><summary>Staff assignments</summary>${assignments}</details>` : ''}</div><div id="management-status" class="management-status" role="status" aria-live="polite">${managementMessage || (state.safePause ? 'Safe pause is on. Your market and timers are paused.' : 'Your market keeps running. Theft is protected while menus are open.')}</div>`);
     dialog.querySelectorAll('details').forEach((d) => {
       d.open = openDetails.has(d.querySelector('summary')?.textContent);
     });
@@ -575,11 +731,18 @@ async function openMarket(): Promise<void> {
       state.career.claimed,
       state.career.contractsCompleted,
       state.career.style,
+      managementCategory === 'goals' ? avaPanelStateKey(state) : null,
+      managementCategory === 'goals' && state.comboDisplay.purchased,
     ]);
   }
 
   function refreshManagementValues(dialog: HTMLDialogElement): void {
     const { rush, xp, totalServed } = engine.state;
+    if (managementCategory === 'farms') refreshFisheryPanel(dialog, engine.state);
+    if (managementCategory === 'goals') {
+      refreshAvaOrdersPanel(dialog, engine.state);
+      refreshMarketRhythmPanel(dialog, engine.state);
+    }
     if (import.meta.env.MODE === 'xiaohongshu') {
       const goalsTab = dialog.querySelector<HTMLButtonElement>('#management-tab-goals')!;
       const ready = hasClaimableCareerRewards(engine.state);
@@ -655,6 +818,56 @@ async function openMarket(): Promise<void> {
   }
   managementDialog.addEventListener('click', async (event) => {
     const target = event.target as Element;
+    const state = engine.state;
+    if (target.closest('#market-rhythm-toggle') && marketRhythmUnlocked(state)) {
+      engine.marketRhythm.setEnabled(!state.marketRhythm.enabled);
+      runtime.persist();
+      refreshMarketRhythmPanel(managementDialog, state);
+      hud.update(state);
+      return;
+    }
+    const stockRoute = target.closest<HTMLButtonElement>('[data-market-route]');
+    if (stockRoute) {
+      const view = marketRhythmView(state);
+      const product = view?.theme.find((id) => id === stockRoute.dataset.marketRoute);
+      if (product && view?.phase !== 'recovery') {
+        closeManagement();
+        runtime.showMarketStock(product);
+        hud.update(state);
+      }
+      return;
+    }
+    const fisheryLocation = target.closest<HTMLButtonElement>('#find-fish-pond, #find-fish-tank');
+    if (fisheryLocation) {
+      closeManagement();
+      runtime.showFisheryLocation(fisheryLocation.id === 'find-fish-pond' ? 'pond' : 'tank');
+      hud.update(engine.state);
+      return;
+    }
+    if (target.closest('#ava-directions')) {
+      closeManagement();
+      showAvaHandoff();
+      hud.update(engine.state);
+      return;
+    }
+    if (target.closest('#ava-buy-display')) {
+      if (engine.buyAvaDisplay()) {
+        runtime.persist();
+        hud.update(engine.state);
+        managementMessage = 'Wooden display placed by the entrance.';
+        renderManagement();
+      }
+      return;
+    }
+    if (target.closest('#ava-buy-combo')) {
+      if (engine.buyComboDisplay()) {
+        runtime.persist();
+        hud.update(engine.state);
+        managementMessage = 'Combo display placed by the entrance.';
+        renderManagement();
+      }
+      return;
+    }
     const pinButton = target.closest<HTMLButtonElement>('[data-pin-goal]');
     if (pinButton && engine.career.togglePin(pinButton.dataset.pinGoal!)) {
       runtime.persist();

@@ -12,6 +12,7 @@ import {
 } from '../data/movement';
 import { upgradeCost, upgradeById } from '../data/upgrades';
 import type { GameEngine } from '../systems/GameEngine';
+import { icon } from './icons';
 
 export function mountMovementSettings(
   dialog: HTMLDialogElement,
@@ -19,13 +20,13 @@ export function mountMovementSettings(
   persist: () => void,
 ): void {
   const section = document.createElement('section');
-  section.className = 'movement-settings';
-  section.innerHTML = html(`<h3>Movement and controls</h3>
-    <p>Farms are on the left, machines on the right. Use the clear middle path for delivery. Stop on a harvest circle to collect.</p>
+  section.className = 'movement-settings market-settings-section';
+  section.setAttribute('aria-labelledby', 'market-movement-title');
+  section.innerHTML =
+    html(`<h3 class="market-settings-title" id="market-movement-title">${icon('play', 19)}Movement and controls</h3>
     <div class="movement-speed"><label for="walk-speed">Walking speed</label><output id="walk-speed-value"></output>
     <input id="walk-speed" type="range" min="100" max="135" step="5" value="${Math.round(engine.state.walkSpeed * 100)}"></div>
-    <small>Normal to 35% faster. Applies to keyboard and touch controls.</small>
-    <div class="sprint-upgrade"><div><h4>Sprint endurance</h4><p id="sprint-duration-value"></p><small>30 upgrades, each adds half a second of sprint time</small></div><button type="button" class="primary-button" id="upgrade-sprint"></button></div>
+    <div class="sprint-upgrade"><div><h4>Sprint endurance</h4><p id="sprint-duration-value"></p></div><button type="button" class="primary-button" id="upgrade-sprint"></button></div>
     ${
       supportsKeyboardControls
         ? `<h4>Keyboard controls</h4><p>Choose a key button, then press a new key. Escape cancels. Each action has two keys.</p>
@@ -33,7 +34,7 @@ export function mountMovementSettings(
         : ''
     }
     <p class="movement-feedback" role="status" aria-live="polite"></p>`);
-  dialog.querySelector('.comfort-settings')!.after(section);
+  dialog.querySelector('#settings-movement')!.append(section);
   const status = section.querySelector<HTMLElement>('.movement-feedback')!;
   function renderSprint() {
     const level = engine.state.upgrades.sprint;

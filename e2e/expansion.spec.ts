@@ -9,6 +9,30 @@ async function open(page: Page): Promise<void> {
   await page.waitForFunction(() => window.__MARKET__?.ready);
 }
 
+test('opens the road with the drive-through service', async ({ page }) => {
+  await open(page);
+
+  const readRoad = () =>
+    page.evaluate(() => {
+      const { engine, world } = window.__MARKET__;
+      world.update(engine.state, 16, 0);
+      const lane = world.scene.getObjectByName('drive-through:lane');
+      const roadVisible = Boolean(lane?.visible && lane.parent?.visible);
+      const windowVisible = world.scene.getObjectByName('drive-through')?.visible;
+      return { roadVisible, windowVisible, orders: engine.state.driveThroughOrders.length };
+    });
+
+  expect(await readRoad()).toEqual({ roadVisible: false, windowVisible: false, orders: 0 });
+  await page.evaluate(() => {
+    const { engine } = window.__MARKET__;
+    engine.state.totalServed = 10;
+    engine.economy.earn(350);
+    if (!engine.purchaseUpgrade('driveThrough')) throw new Error('Drive-through purchase failed');
+    engine.driveThrough.update(2500);
+  });
+  expect(await readRoad()).toEqual({ roadVisible: true, windowVisible: true, orders: 1 });
+});
+
 test('management buys available level-30 upgrades with real costs and preserves purchases on reload', async ({
   page,
 }) => {
@@ -18,7 +42,7 @@ test('management buys available level-30 upgrades with real costs and preserves 
     // Isolated browser fixture funds, never applied to a player's saved game.
     window.__MARKET__.engine.economy.earn(1_000_000);
     window.__MARKET__.engine.state.xp = 43_500; // Player level 30: later tiers must remain locked.
-    window.__MARKET__.engine.state.totalServed = 260;
+    window.__MARKET__.engine.state.totalServed = 320;
   });
   await page.locator('#manage-button').click();
   const dialog = page.locator('#management-dialog');
@@ -31,6 +55,7 @@ test('management buys available level-30 upgrades with real costs and preserves 
 
   const order = [
     'expansion',
+    'seafood',
     'corn',
     'inventory',
     'shelf',

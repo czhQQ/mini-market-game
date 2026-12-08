@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { GAME_CONFIG } from '../src/game/data/gameConfig';
-import { PRODUCTS, emptyItems } from '../src/game/data/products';
+import { PRODUCTS, emptyItems, productById } from '../src/game/data/products';
+import { shelfStandSpot } from '../src/game/data/standSpots';
+import { upgradeCost } from '../src/game/data/upgrades';
+import { distance } from '../src/game/systems/CustomerSystem';
 import {
   driveThroughComplete,
   driveThroughTotal,
@@ -9,7 +12,7 @@ import {
 import { GameEngine } from '../src/game/systems/GameEngine';
 import { validateSave } from '../src/game/systems/SaveSystem';
 import { applyUpgradeEffects } from '../src/game/systems/UpgradeSystem';
-import type { DriveThroughOrder } from '../src/game/types';
+import type { DriveThroughOrder, GameState } from '../src/game/types';
 
 function advance(engine: GameEngine, duration: number): void {
   for (let elapsed = 0; elapsed < duration; elapsed += 50)
@@ -25,6 +28,11 @@ function waitForOrder(engine: GameEngine): void {
     elapsed += 50
   )
     engine.driveThrough.update(50);
+}
+
+function advanceLaneUntil(engine: GameEngine, ready: () => boolean): void {
+  for (let elapsed = 0; elapsed < 60_000 && !ready(); elapsed += 50) engine.driveThrough.update(50);
+  expect(ready()).toBe(true);
 }
 
 describe('drive-through service', () => {
@@ -208,25 +216,54 @@ describe('drive-through service', () => {
     expect(engine.state.xp).toBe(5 + units * 2);
   });
 
-  it('keeps runner loading and cashier payment as independent jobs', () => {
+  it('walks to the requested shelf and back to the window before the cashier can charge', () => {
     const engine = new GameEngine();
     engine.state.totalServed = 10;
     engine.economy.earn(10_000);
-    engine.purchaseUpgrade('driveThrough');
-    engine.purchaseUpgrade('driveRunner');
+    expect(engine.purchaseUpgrade('driveThrough')).toBe(true);
+    const beforeHire = engine.state.money;
+    const runnerCost = upgradeCost(engine.state, 'driveRunner');
+    expect(engine.purchaseUpgrade('driveRunner')).toBe(true);
+    expect(engine.state.money).toBe(beforeHire - runnerCost);
     waitForOrder(engine);
     const order = engine.state.driveThroughOrders[0];
-    engine.state.shelves = { ...order.requested };
+    order.requested = { ...emptyItems(), tomato: 2 };
+    engine.state.shelves.tomato = 2;
     engine.state.player = { x: 300, y: 700 };
     const moneyBeforeSale = engine.state.money;
-    advance(engine, GAME_CONFIG.driveThroughHandoffTime * driveThroughTotal(order.requested));
-    expect(driveThroughComplete(order)).toBe(true);
-    expect(order.state).toBe('READY_TO_PAY');
+    const runnerHome = GAME_CONFIG.driveThroughRunnerSpot;
+    const tomatoShelf = shelfStandSpot(productById('tomato')!);
+    const runner = engine.state.driveRunner;
+
+    advance(engine, GAME_CONFIG.driveThroughHandoffTime);
+    expect(runner.moving).toBe(true);
+    expect(distance(runner, runnerHome)).toBeGreaterThan(0);
+    expect(distance(runner, tomatoShelf)).toBeGreaterThan(GAME_CONFIG.interactionRadius);
+    expect(engine.state.shelves.tomato).toBe(2);
+    expect(runner.basket.tomato).toBe(0);
+    expect(order.delivered.tomato).toBe(0);
+
+    advanceLaneUntil(engine, () => runner.basket.tomato > 0);
+    expect(distance(runner, tomatoShelf)).toBeLessThan(GAME_CONFIG.interactionRadius);
+    expect(distance(runner, runnerHome)).toBeGreaterThan(GAME_CONFIG.interactionRadius);
+    expect(engine.state.shelves.tomato).toBe(2 - runner.basket.tomato);
+    expect(order.delivered.tomato).toBe(0);
+    advance(engine, GAME_CONFIG.driveThroughHandoffTime);
+    expect(distance(runner, runnerHome)).toBeGreaterThan(GAME_CONFIG.interactionRadius);
+    expect(runner.basket.tomato).toBeGreaterThan(0);
+    expect(order.delivered.tomato).toBe(0);
+
+    advanceLaneUntil(engine, () => order.delivered.tomato > 0);
+    expect(distance(runner, runnerHome)).toBeLessThan(GAME_CONFIG.interactionRadius);
+    advanceLaneUntil(engine, () => order.state === 'READY_TO_PAY');
+    expect(order.delivered).toEqual(order.requested);
+    expect(runner.basket).toEqual(emptyItems());
+    expect(engine.state.shelves.tomato).toBe(0);
     expect(engine.state.money).toBe(moneyBeforeSale);
-    expect(Object.values(engine.state.shelves).every((count) => count === 0)).toBe(true);
     advance(engine, GAME_CONFIG.driveThroughCheckoutTime * 2);
     expect(order.state).toBe('READY_TO_PAY');
-    engine.purchaseUpgrade('driveCashier');
+    expect(engine.state.cashStacks.drive.amount).toBe(0);
+    expect(engine.purchaseUpgrade('driveCashier')).toBe(true);
     const afterHire = engine.state.money;
     advance(engine, GAME_CONFIG.driveThroughCheckoutTime);
     expect(order.state).toBe('LEAVING');
@@ -234,23 +271,111 @@ describe('drive-through service', () => {
     expect(engine.state.cashStacks.drive.amount).toBe(driveThroughValue(order));
   });
 
+  it('rechecks stock at the shelf and lets the player supply the same order without duplicating cargo', () => {
+    const engine = new GameEngine();
+    engine.state.totalServed = 10;
+    engine.economy.earn(10_000);
+    expect(engine.purchaseUpgrade('driveThrough')).toBe(true);
+    expect(engine.purchaseUpgrade('driveRunner')).toBe(true);
+    waitForOrder(engine);
+    const { state } = engine;
+    const order = state.driveThroughOrders[0];
+    const runner = state.driveRunner;
+    order.requested = { ...emptyItems(), tomato: 2, egg: 1 };
+    state.shelves.tomato = 1;
+    state.inventory = { ...emptyItems(), tomato: 2 };
+
+    advanceLaneUntil(engine, () => runner.moving);
+    expect(engine.inventory.takeFromShelf('tomato')).toBe(1);
+    state.player = { ...GAME_CONFIG.driveThroughPlayerSpot };
+    advance(engine, GAME_CONFIG.driveThroughHandoffTime);
+    expect(order.delivered.tomato).toBe(1);
+    expect(runner.basket).toEqual(emptyItems());
+    expect(state.shelves.tomato).toBe(0);
+    state.player = { ...GAME_CONFIG.playerStart };
+    advanceLaneUntil(engine, () => !runner.moving);
+    expect(runner.basket).toEqual(emptyItems());
+    expect(order.delivered).toMatchObject({ tomato: 1, egg: 0 });
+
+    state.shelves.tomato = 1;
+    state.shelves.egg = 1;
+    advanceLaneUntil(engine, () => runner.basket.tomato === 1 && runner.basket.egg === 1);
+    expect(order.delivered).toMatchObject({ tomato: 1, egg: 0 });
+    state.player = { ...GAME_CONFIG.driveThroughPlayerSpot };
+    advance(engine, GAME_CONFIG.driveThroughHandoffTime);
+    expect(state.inventory.tomato).toBe(1);
+    state.player = { ...GAME_CONFIG.playerStart };
+
+    advanceLaneUntil(engine, () => order.state === 'READY_TO_PAY');
+    expect(order.delivered).toEqual(order.requested);
+    expect(state.inventory.tomato).toBe(1);
+    expect(state.shelves).toEqual(emptyItems());
+    expect(runner.basket).toEqual(emptyItems());
+  });
+
+  it('restores a runner carrying goods and charges that order once after delivery', () => {
+    let engine = new GameEngine();
+    engine.state.totalServed = 10;
+    engine.economy.earn(10_000);
+    expect(engine.purchaseUpgrade('driveThrough')).toBe(true);
+    expect(engine.purchaseUpgrade('driveRunner')).toBe(true);
+    expect(engine.purchaseUpgrade('driveCashier')).toBe(true);
+    waitForOrder(engine);
+    const order = engine.state.driveThroughOrders[0];
+    order.requested = { ...emptyItems(), tomato: 2 };
+    engine.state.shelves.tomato = 2;
+    advanceLaneUntil(engine, () => engine.state.driveRunner.basket.tomato > 0);
+    advance(engine, 500);
+    expect(order.delivered.tomato).toBe(0);
+    const { x, y, basket, orderId } = engine.state.driveRunner;
+    expect(orderId).toBe(order.id);
+    expect(distance({ x, y }, GAME_CONFIG.driveThroughRunnerSpot)).toBeGreaterThan(
+      GAME_CONFIG.interactionRadius,
+    );
+    const savings = JSON.parse(JSON.stringify(engine.snapshot()));
+    engine = new GameEngine(validateSave(savings)!);
+    expect(engine.state.driveRunner).toMatchObject({ x, y, basket, orderId });
+    const restoredOrder = engine.state.driveThroughOrders.find(({ id }) => id === order.id)!;
+    expect(restoredOrder.delivered.tomato).toBe(0);
+    const earnedBefore = engine.state.totalEarned;
+    const value = driveThroughValue(restoredOrder);
+
+    advanceLaneUntil(engine, () => restoredOrder.state === 'LEAVING');
+    expect(restoredOrder.delivered).toEqual(restoredOrder.requested);
+    expect(engine.state.driveRunner.basket).toEqual(emptyItems());
+    expect(engine.state.shelves.tomato).toBe(0);
+    advance(engine, GAME_CONFIG.driveThroughCheckoutTime * 2);
+    expect(engine.state.driveThroughServed).toBe(1);
+    expect(engine.state.totalEarned).toBe(earnedBefore + value);
+    expect(engine.state.cashStacks.drive.amount).toBe(value);
+  });
+
   it('restores open orders and discards malformed or locked drive-through data', () => {
     const engine = new GameEngine();
     engine.state.totalServed = 10;
     engine.economy.earn(10_000);
     engine.purchaseUpgrade('driveThrough');
+    expect(engine.purchaseUpgrade('driveRunner')).toBe(true);
     waitForOrder(engine);
     const order = engine.state.driveThroughOrders[0];
     const first = PRODUCTS.find(({ id }) => order.requested[id] > 0)!;
     order.delivered[first.id] = 1;
     order.y = 875; // A save from the old lane beside the office.
     engine.state.driveThroughHandoffProgress = 300;
-    const restored = validateSave(engine.snapshot())!;
+    const legacy: Partial<GameState> = engine.snapshot();
+    delete legacy.driveRunner;
+    const restored = validateSave(legacy)!;
     expect(restored.driveThroughOrders).toHaveLength(engine.state.driveThroughOrders.length);
     expect(restored.driveThroughOrders[0].requested).toEqual(order.requested);
     expect(restored.driveThroughOrders[0].delivered).toEqual(order.delivered);
     expect(restored.driveThroughOrders[0].y).toBe(GAME_CONFIG.driveThroughVehicleSpot.y);
     expect(restored.driveThroughHandoffProgress).toBe(300);
+    expect(restored.driveRunner).toMatchObject({
+      ...GAME_CONFIG.driveThroughRunnerSpot,
+      basket: emptyItems(),
+      orderId: null,
+      moving: false,
+    });
 
     const locked = engine.snapshot();
     locked.upgrades.driveThrough = 0;

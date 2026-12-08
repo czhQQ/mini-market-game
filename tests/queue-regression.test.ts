@@ -2,9 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { collectTakings } from './helpers/collectCash';
 import { GAME_CONFIG } from '../src/game/data/gameConfig';
 import { PRODUCTS, emptyItems } from '../src/game/data/products';
-import { isInQueue, orderedQueue } from '../src/game/systems/CustomerSystem';
+import {
+  isInQueue,
+  orderedQueue,
+  queuePosition,
+  withinCheckoutReach,
+} from '../src/game/systems/CustomerSystem';
 import { GameEngine } from '../src/game/systems/GameEngine';
-import { SaveSystem } from '../src/game/systems/SaveSystem';
+import { SaveSystem, validateSave } from '../src/game/systems/SaveSystem';
 import type { ItemCounts } from '../src/game/types';
 import stuckQueue from './fixtures/stuck-queue.json';
 
@@ -407,5 +412,84 @@ describe('checkout queue routing regressions', () => {
     expect(restored.money).toBe(engine.state.money);
     expect(restored.upgrades).toMatchObject(stuckQueue.upgrades);
     expect(restored.totalServed).toBe(engine.state.totalServed);
+  });
+
+  it('serves the queue head when later carts block the exact payment spot', () => {
+    const { state } = new GameEngine();
+    state.cashier = true;
+    state.upgrades.cashier = 5;
+    state.upgrades.carts = 8;
+    state.customers = [
+      // Positions and routes captured from an eleven-cart queue after a rush.
+      { id: 42, x: 1453, y: 892.62, path: [queuePosition(0)] },
+      {
+        id: 44,
+        x: 1475.3783455303142,
+        y: 937.3269851807302,
+        path: [{ x: 1463, y: 925 }, queuePosition(3), queuePosition(2), queuePosition(1)],
+      },
+      {
+        id: 43,
+        x: 1472.5035656178343,
+        y: 911.2728441636751,
+        path: [queuePosition(3), queuePosition(2)],
+      },
+      ...[47, 46, 49, 48, 45, 50].map((id, index) => ({
+        id,
+        ...queuePosition(index + 3),
+        path: [],
+      })),
+    ].map((shopper, index) => ({
+      ...shopper,
+      state: shopper.path.length ? 'MOVING_TO_CHECKOUT' : 'QUEUEING',
+      queueOrder: index + 1,
+      targetProduct: 'tomato',
+      targetQuantity: 1,
+      basket: { ...emptyItems(), tomato: 1 },
+      color: 0,
+      waitTime: 0,
+    }));
+    const engine = new GameEngine(validateSave(state)!);
+    const observation = trackSimulation(engine);
+    for (let time = 0; time < 6000; time += 50) observation.step(50);
+    expect(observation.paidIds[0]).toBe(42);
+    for (let time = 0; time < 35_000; time += 50) observation.step(50);
+    expect(observation.paidIds.slice(0, 9)).toEqual([42, 44, 43, 47, 46, 49, 48, 45, 50]);
+    observation.verify();
+  });
+
+  it('walks a blocked queue head into checkout range without cutting the line', () => {
+    const { state } = new GameEngine();
+    state.upgrades.cashier = 5;
+    state.upgrades.carts = 9;
+    state.customers = [
+      // Captured midgame with later customers blocking the lane and the exact payment spot.
+      { id: 390, x: 1453, y: 874.21, path: [queuePosition(1), queuePosition(0)] },
+      { id: 391, x: 1485.95, y: 920.07, path: [queuePosition(1)] },
+      { id: 384, x: 1471.5, y: 897.41, path: [queuePosition(2)] },
+      ...[386, 392, 394, 387, 388, 395, 396, 393, 397].map((id, index) => ({
+        id,
+        ...queuePosition(index + 3),
+        path: [],
+      })),
+    ].map((shopper, index) => ({
+      ...shopper,
+      state: shopper.path.length ? 'MOVING_TO_CHECKOUT' : 'QUEUEING',
+      queueOrder: index + 1,
+      targetProduct: 'tomato',
+      targetQuantity: 1,
+      basket: { ...emptyItems(), tomato: 1 },
+      color: 0,
+      waitTime: 0,
+    }));
+    const engine = new GameEngine(validateSave(state)!);
+    const queue = orderedQueue(engine.state);
+    expect(withinCheckoutReach(engine.state, queue[0])).toBe(false);
+    const observation = trackSimulation(engine);
+    for (let time = 0; time < 6000; time += 50) observation.step(50);
+    expect(observation.paidIds[0]).toBe(390);
+    for (let time = 0; time < 40_000; time += 50) observation.step(50);
+    expect(observation.paidIds.slice(0, queue.length)).toEqual(queue.map(({ id }) => id));
+    observation.verify();
   });
 });

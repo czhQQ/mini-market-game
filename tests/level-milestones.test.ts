@@ -37,13 +37,13 @@ describe('level rewards and expandable store', () => {
     expect(restored.shelfCapacities).toEqual(engine.state.shelfCapacities);
   });
 
-  it('extends carts one at a time at the exact player-level boundaries, still requiring payment', () => {
+  it('opens more cart purchases through the early and middle levels, still requiring payment', () => {
     const engine = new GameEngine();
     engine.state.money = 1_000_000;
     for (let purchase = 0; purchase < 7; purchase++)
       expect(engine.purchaseUpgrade('carts')).toBe(true);
     expect(cartCapacity(engine.state)).toBe(10);
-    for (const [index, level] of [20, 22, 24, 26, 28].entries()) {
+    for (const [index, level] of [5, 6, 7, 8, 9, 10, 11, 12, 13, 14].entries()) {
       engine.state.xp = xpForLevel(level) - 1;
       const balance = engine.state.money;
       expect(engine.purchaseUpgrade('carts')).toBe(false);
@@ -55,6 +55,7 @@ describe('level rewards and expandable store', () => {
       expect(engine.purchaseUpgrade('carts')).toBe(true);
       expect(cartCapacity(engine.state)).toBe(11 + index);
     }
+    expect(cartCapacity(engine.state)).toBe(20);
     expect(engine.purchaseUpgrade('carts')).toBe(false);
   });
 
@@ -74,6 +75,19 @@ describe('level rewards and expandable store', () => {
       expect(engine.purchaseUpgrade(id)).toBe(false);
     },
   );
+
+  it('keeps first purchases affordable and prices later expansions and staff training separately', () => {
+    const { state } = new GameEngine();
+    expect(upgradeCost(state, 'cashier')).toBe(220);
+    expect(upgradeCost(state, 'helpers')).toBe(180);
+    expect(upgradeCost(state, 'expansion')).toBe(250);
+    state.upgrades.expansion = 3;
+    state.upgrades.helpers = 1;
+    state.upgrades.cashier = 2;
+    expect(upgradeCost(state, 'expansion')).toBe(2360);
+    expect(upgradeCost(state, 'helpers')).toBe(363);
+    expect(upgradeCost(state, 'cashier')).toBe(570);
+  });
 
   it('preserves owned tiers and expanded stock even if an older save has low XP', () => {
     const engine = new GameEngine();

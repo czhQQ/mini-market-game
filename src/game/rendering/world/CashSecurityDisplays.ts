@@ -80,12 +80,14 @@ export class CashSecurityDisplays {
     // Checkout piles are just inside the front wall. Keep their entire sign
     // above the wall cap and on the tray side, rather than intersecting the wall.
     const nearStoreWall = id !== 'drive';
-    plaque.position.set(0, nearStoreWall ? 0.44 : 0.2, nearStoreWall ? 0.28 : 0.48);
-    if (nearStoreWall) block(root, 0, 0.25, 0.2, 0.05, 0.32, 0.05, C.wood);
+    const plaqueDepth = id === 'third' ? 0.12 : nearStoreWall ? 0.28 : 0.48;
+    plaque.position.set(0, nearStoreWall ? 0.44 : 0.2, plaqueDepth);
+    if (nearStoreWall) block(root, 0, 0.25, plaqueDepth - 0.08, 0.05, 0.32, 0.05, C.wood);
     plaque.rotation.x = -0.55;
     root.add(plaque);
-    block(plaque, 0, 0, 0, 1.32, 0.28, 0.03, C.green);
-    const status = label(plaque, 'CASH $0', 1.26, 0.25, {
+    const plaqueWidth = id === 'third' ? 0.88 : 1.32;
+    block(plaque, 0, 0, 0, plaqueWidth, 0.28, 0.03, C.green);
+    const status = label(plaque, 'CASH $0', plaqueWidth - 0.06, 0.25, {
       id: `cash:${id}:status`,
       kind: 'status',
       mount: 'surface',

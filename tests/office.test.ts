@@ -205,7 +205,7 @@ describe('long-term staff, cart and equipment progression', () => {
       expect(cartCapacity(e.state)).toBe(before + 1);
       expect(e.state.money).toBe(balance - cost);
     }
-    expect(e.state.xp).toBe(xpForLevel(98));
+    expect(e.state.xp).toBe(xpForLevel(66));
     expect(e.purchaseUpgrade('carts')).toBe(false);
     expect(cartCapacity(validateSave(e.snapshot())!)).toBe(50);
   });

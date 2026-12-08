@@ -247,9 +247,9 @@ describe('expanded market progression and compatibility', () => {
     }
     expect(plotCount(engine.state, 'carrot')).toBe(8);
     expect(engine.purchaseUpgrade('carrotPlots')).toBe(false);
-    const before = engine.state.farms.carrot.plots[7].ready;
+    const before = engine.state.inventory.carrot;
     engine.state.player = plotPosition('carrot', 7);
-    advance(engine, 2500);
+    advance(engine, 6500);
     expect(engine.state.inventory.carrot).toBeGreaterThan(before);
   });
 

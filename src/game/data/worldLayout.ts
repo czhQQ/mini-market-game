@@ -1,10 +1,15 @@
 import { OFFICE_WALLS, OFFICE_FURNITURE } from './office';
+import { AVA_DISPLAY, AVA_HANDOFF, avaHandoffUnlocked } from './avaOrders';
+import { BREAKFAST_COMBO } from './comboDisplay';
 import { GAME_CONFIG } from './gameConfig';
+import { FISH_POND, fisheryUnlocked } from './fishery';
 import { MACHINES } from './machines';
 import { PRODUCTS, shelfBuilt } from './products';
 import type { GameState, Vec2 } from '../types';
 
 export const LAYOUT_VERSION = 5 as const;
+export const FISH_POND_HALF_WIDTH = 116;
+export const FISH_POND_HALF_DEPTH = 46;
 export interface Rect {
   left: number;
   right: number;
@@ -37,6 +42,7 @@ export function worldSolids(state: GameState): Rect[] {
   for (const counter of [
     GAME_CONFIG.checkout,
     ...(state.upgrades.secondCashier ? [GAME_CONFIG.secondCheckout] : []),
+    ...(state.upgrades.thirdCashier ? [GAME_CONFIG.thirdCheckout] : []),
   ])
     solids.push({
       left: counter.x - 37,
@@ -46,6 +52,11 @@ export function worldSolids(state: GameState): Rect[] {
     });
   if (state.upgrades.driveThrough) solids.push(rectangle(GAME_CONFIG.driveThroughWindow, 36, 45));
   solids.push(rectangle(GAME_CONFIG.trash, 32, 32));
+  if (avaHandoffUnlocked(state)) solids.push(rectangle(AVA_HANDOFF, 60, 33));
+  if (state.career.avaOrders.displayPurchased) solids.push(rectangle(AVA_DISPLAY, 64, 38));
+  if (state.comboDisplay.purchased) solids.push(rectangle(BREAKFAST_COMBO.position, 64, 38));
+  if (fisheryUnlocked(state))
+    solids.push(rectangle(FISH_POND, FISH_POND_HALF_WIDTH, FISH_POND_HALF_DEPTH));
   return solids;
 }
 export function crossesRect(start: Vec2, end: Vec2, rect: Rect): boolean {

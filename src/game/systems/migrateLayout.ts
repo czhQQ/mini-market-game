@@ -1,5 +1,6 @@
 import { customerShelfSpot } from '../data/standSpots';
 import { GAME_CONFIG } from '../data/gameConfig';
+import { extraCheckoutFor } from '../data/checkouts';
 import { cashPosition } from '../data/cashPoints';
 import { productById } from '../data/products';
 import type { GameState } from '../types';
@@ -20,15 +21,14 @@ export function migrateLayout(state: GameState): void {
   const shelfWaiters = new Map<string, number>();
   state.customers.forEach((customer, index) => {
     const queueIndex = queue.indexOf(customer);
+    const lane = extraCheckoutFor(customer.state);
     if (queueIndex >= 0) {
       Object.assign(customer, queuePosition(queueIndex));
       if (customer.state !== 'PAYING') customer.state = 'QUEUEING';
       customer.path = [];
-    } else if (
-      ['MOVING_TO_SECOND_CHECKOUT', 'SECOND_QUEUEING', 'SECOND_PAYING'].includes(customer.state)
-    ) {
-      Object.assign(customer, GAME_CONFIG.secondQueueStart);
-      if (customer.state !== 'SECOND_PAYING') customer.state = 'SECOND_QUEUEING';
+    } else if (lane) {
+      Object.assign(customer, lane.queueStart);
+      if (customer.state !== lane.paying) customer.state = lane.queueing;
       customer.path = [];
     } else if (customer.state === 'LEAVING') {
       Object.assign(customer, {

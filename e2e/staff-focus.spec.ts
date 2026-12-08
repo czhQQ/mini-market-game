@@ -8,7 +8,7 @@ for (const viewport of [
 ]) {
   test(`helper focus tiles fit, support keyboard and save independently at ${viewport.width}px`, async ({
     page,
-  }) => {
+  }, testInfo) => {
     await page.setViewportSize(viewport);
     await page.goto('./?debug=true');
     await page.waitForFunction(() => window.__MARKET__?.ready);
@@ -22,12 +22,18 @@ for (const viewport of [
     });
     await page.locator('#manage-button').click();
     await page.getByRole('tab', { name: 'Staff', exact: true }).click();
+    const staffCards = page.locator('.upgrade-grid [data-upgrade]');
+    await expect(staffCards.nth(0)).toHaveAttribute('data-upgrade', 'cashier');
+    await expect(staffCards.nth(1)).toHaveAttribute('data-upgrade', 'helpers');
+    const assignments = page.locator('.staff-plan-details > summary');
+    await assignments.click();
     const first = page.getByRole('group', { name: 'Helper 1 focus' });
     const second = page.getByRole('group', { name: 'Helper 2 focus' });
     await expect(page.locator('.staff-priorities select')).toHaveCount(0);
     await expect(first.getByRole('radio')).toHaveCount(5);
     await expect(first.getByRole('radio', { name: 'Balanced', exact: true })).toBeChecked();
     await expect(first.getByRole('radio', { name: 'Corn', exact: true })).toHaveCount(0);
+    await expect(first.locator('input[value="fish"], input[value="fish-fry"]')).toHaveCount(0);
     const inventory = await page.evaluate(() => window.__MARKET__.engine.state.workers[0].basket);
     await first.getByRole('radio', { name: 'Eggs', exact: true }).check();
     await expect(page.locator('#helper-1-focus-note')).toHaveText('Keep the eggs shelf supplied.');
@@ -56,6 +62,7 @@ for (const viewport of [
     ).toEqual(['tomato', 'machines']);
     await page.locator('#manage-button').click();
     await page.getByRole('tab', { name: 'Staff', exact: true }).click();
+    await assignments.click();
     await expect(tomatoes).toBeChecked();
     await expect(second.getByRole('radio', { name: 'Machines', exact: true })).toBeChecked();
     // A late-game catalog must wrap inside each card rather than opening over upgrades.
@@ -68,7 +75,12 @@ for (const viewport of [
     );
     await page.getByRole('tab', { name: 'Store', exact: true }).click();
     await page.getByRole('tab', { name: 'Staff', exact: true }).click();
-    await expect(first.getByRole('radio')).toHaveCount(PRODUCTS.length + 3);
+    await assignments.click();
+    await expect(first.getByRole('radio')).toHaveCount(PRODUCTS.length + 4);
+    await first.getByRole('radio', { name: 'Perch', exact: true }).check();
+    await expect(first.locator('input[value="fish"]')).toBeChecked();
+    await expect(first.locator('input[value="fish-fry"]')).toHaveAttribute('aria-label', /48/);
+    await expect(second.getByRole('radio', { name: 'Machines', exact: true })).toBeChecked();
     const layout = await page.locator('.staff-priorities').evaluate((panel) => {
       const cards = [...panel.querySelectorAll('fieldset')];
       return {
@@ -91,6 +103,6 @@ for (const viewport of [
     await page.locator('.management-content').evaluate((panel) => {
       panel.scrollTop = 0;
     });
-    await page.screenshot({ path: `/private/tmp/kurdmart-staff-focus-${viewport.width}.png` });
+    await page.screenshot({ path: testInfo.outputPath(`staff-focus-${viewport.width}.png`) });
   });
 }

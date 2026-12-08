@@ -2,6 +2,11 @@ import { createOfficeState } from '../data/office';
 import { restoreOffice } from './OfficeSystem';
 import { DEFAULT_BINDINGS, WALK_SPEED, clampWalkSpeed, validateBindings } from '../data/movement';
 import { GAME_CONFIG } from '../data/gameConfig';
+import { EXTRA_CHECKOUTS, extraCheckoutFor } from '../data/checkouts';
+import { comboDisplayUnlocked } from '../data/comboDisplay';
+import { FISH_BATCH_SIZE, FISH_GROW_MS, fisheryUnlocked } from '../data/fishery';
+import { createRevenuePeriods, readRevenuePeriods } from '../data/revenuePeriods';
+import { createMarketRhythm, readMarketRhythm } from '../data/marketRhythm';
 import { CAMERA_ZOOM, clampCameraZoom } from '../data/cameraConfig';
 import { PRODUCTS, emptyItems, plotCount } from '../data/products';
 import { MACHINES } from '../data/machines';
@@ -39,18 +44,23 @@ export function createInitialState(): GameState {
     shelves: emptyItems(),
     shelfCapacities: emptyItems(),
     farms: Object.fromEntries(
-      PRODUCTS.map((product) => [
-        product.id,
-        {
-          ready: product.id === 'tomato' ? 3 : product.id === 'egg' ? 2 : 0,
-          elapsed: 0,
-          plots: Array.from({ length: product.maxPlots }, (_, index) => ({
-            ready: index === 0 ? (product.id === 'tomato' ? 3 : product.id === 'egg' ? 2 : 0) : 0,
+      PRODUCTS.map((product) => {
+        const ready =
+          product.id === 'tomato' || product.id === 'egg' ? GAME_CONFIG.farmCapacity : 0;
+        return [
+          product.id,
+          {
+            ready,
             elapsed: 0,
-          })),
-        },
-      ]),
+            plots: Array.from({ length: product.maxPlots }, (_, index) => ({
+              ready: index === 0 ? ready : 0,
+              elapsed: 0,
+            })),
+          },
+        ];
+      }),
     ) as GameState['farms'],
+    fishery: { remainingMs: 0 },
     unlockedProducts: ['tomato', 'egg'],
     upgrades: Object.fromEntries(UPGRADES.map((upgrade) => [upgrade.id, 0])) as Record<
       UpgradeId,
@@ -61,9 +71,11 @@ export function createInitialState(): GameState {
     customers: [],
     checkoutProgress: 0,
     secondCheckoutProgress: 0,
+    thirdCheckoutProgress: 0,
     cashStacks: {
       store: { amount: 0, unattendedMs: 0, collectionArmed: true },
       second: { amount: 0, unattendedMs: 0, collectionArmed: true },
+      third: { amount: 0, unattendedMs: 0, collectionArmed: true },
       drive: { amount: 0, unattendedMs: 0, collectionArmed: true },
     },
     security: { thief: null, police: null, guardId: null, cooldownMs: 0, lost: 0, recovered: 0 },
@@ -75,6 +87,7 @@ export function createInitialState(): GameState {
     activeUpgrade: null,
     tutorialStep: 0,
     totalEarned: 0,
+    periodRevenue: createRevenuePeriods(),
     totalServed: 0,
     totalHarvested: 0,
     elapsed: 0,
@@ -87,6 +100,8 @@ export function createInitialState(): GameState {
     lowPower: false,
     safePause: false,
     career: createCareer(),
+    comboDisplay: { purchased: false, sold: 0 },
+    marketRhythm: createMarketRhythm(),
     returnedStock: emptyItems(),
     totalWalkouts: 0,
     rush: {
@@ -107,6 +122,12 @@ export function createInitialState(): GameState {
     accountantElapsed: 0,
     office: createOfficeState(),
     driveThroughOrders: [],
+    driveRunner: {
+      ...GAME_CONFIG.driveThroughRunnerSpot,
+      basket: emptyItems(),
+      moving: false,
+      orderId: null,
+    },
     driveThroughSpawnElapsed: GAME_CONFIG.driveThroughSpawnInterval - 2500,
     driveThroughHandoffProgress: 0,
     driveThroughCheckoutProgress: 0,
@@ -158,12 +179,18 @@ export function validateSave(value: unknown): GameState | null {
   for (const upgrade of UPGRADES)
     state.upgrades[upgrade.id] = integer(upgrades[upgrade.id], 0, upgrade.maxLevel);
   for (let pass = 0; pass < 2; pass++)
-    for (const upgrade of UPGRADES)
+    for (const upgrade of UPGRADES) {
       // Level gates apply to new purchases, never to upgrades already owned in a save.
-      if (!upgradePrerequisitesMet(state, upgrade.id)) state.upgrades[upgrade.id] = 0;
+      // Earlier versions let players build seafood as soon as the production department opened.
+      const ownedSeafood =
+        upgrade.id === 'seafood' && state.upgrades.seafood > 0 && state.upgrades.expansion >= 1;
+      if (!ownedSeafood && !upgradePrerequisitesMet(state, upgrade.id))
+        state.upgrades[upgrade.id] = 0;
+    }
   applyUpgradeEffects(state);
   state.money = integer(raw.money);
   state.totalEarned = integer(raw.totalEarned);
+  state.periodRevenue = readRevenuePeriods(raw.periodRevenue, state.totalEarned);
   state.totalServed = integer(raw.totalServed);
   state.totalHarvested = integer(raw.totalHarvested);
   state.xp = integer(raw.xp, state.totalServed * 5);
@@ -228,8 +255,18 @@ export function validateSave(value: unknown): GameState | null {
           ? farm
           : {};
       return {
-        ready: index < owned ? integer(original.ready, 0, GAME_CONFIG.farmCapacity) : 0,
-        elapsed: index < owned ? number(original.elapsed, 0, product.productionTime - 1) : 0,
+        ready:
+          index < owned
+            ? integer(
+                original.ready,
+                0,
+                product.id === 'fish' ? FISH_BATCH_SIZE : GAME_CONFIG.farmCapacity,
+              )
+            : 0,
+        elapsed:
+          index < owned && product.id !== 'fish'
+            ? number(original.elapsed, 0, product.productionTime - 1)
+            : 0,
       };
     });
     state.farms[product.id] = {
@@ -238,6 +275,8 @@ export function validateSave(value: unknown): GameState | null {
       elapsed: plots[0]?.elapsed ?? 0,
     };
   }
+  if (fisheryUnlocked(state) && !state.farms.fish.ready)
+    state.fishery.remainingMs = number(object(raw.fishery).remainingMs, 0, FISH_GROW_MS);
   const rawMachines = object(raw.machines);
   for (const machine of MACHINES) {
     if (state.upgrades[machine.upgrade] < 1) continue;
@@ -295,9 +334,7 @@ export function validateSave(value: unknown): GameState | null {
     'MOVING_TO_CHECKOUT',
     'QUEUEING',
     'PAYING',
-    'MOVING_TO_SECOND_CHECKOUT',
-    'SECOND_QUEUEING',
-    'SECOND_PAYING',
+    ...EXTRA_CHECKOUTS.flatMap((lane) => [lane.moving, lane.queueing, lane.paying]),
     'LEAVING',
   ];
   const ids = new Set<number>();
@@ -313,14 +350,28 @@ export function validateSave(value: unknown): GameState | null {
       ids.add(id);
       const basket: ItemCounts = emptyItems();
       const rawBasket = object(customer.basket);
-      const basketCapacity = Math.max(2, integer(customer.basketCapacity, 2, 6));
-      let basketRoom = basketCapacity;
+      const basketCapacity = Math.max(2, integer(customer.basketCapacity, 2, 7));
+      const breakfastCombo = customer.breakfastCombo === true && product.id === 'bread';
+      const collectedAddOn =
+        breakfastCombo &&
+        customer.breakfastAddOn === 'collected' &&
+        integer(rawBasket.egg) >= 1 &&
+        integer(rawBasket.bread) >= 1;
+      const savedBasketLimit = basketCapacity + (collectedAddOn ? 2 : 0);
+      let basketRoom = savedBasketLimit;
       for (const item of PRODUCTS) {
         basket[item.id] = state.unlockedProducts.includes(item.id)
           ? integer(rawBasket[item.id], 0, basketRoom)
           : 0;
         basketRoom -= basket[item.id];
       }
+      const hasShopping = basketRoom < savedBasketLimit;
+      const breakfastAddOn =
+        collectedAddOn && basket.egg > 0 && basket.bread > 0 && savedBasketLimit - basketRoom > 2
+          ? 'collected'
+          : breakfastCombo && customer.breakfastAddOn === 'visiting' && hasShopping
+            ? 'visiting'
+            : undefined;
       const restored: CustomerData = {
         id,
         ...point(
@@ -338,6 +389,8 @@ export function validateSave(value: unknown): GameState | null {
         ...(REGULARS.some((r) => r.id === customer.regularId)
           ? { regularId: String(customer.regularId) }
           : {}),
+        ...(breakfastCombo ? { breakfastCombo: true } : {}),
+        ...(breakfastAddOn ? { breakfastAddOn } : {}),
         basket,
         color: integer(customer.color, 0x6296d1, 0xffffff),
         waitTime: number(customer.waitTime, 0, 60000),
@@ -359,25 +412,18 @@ export function validateSave(value: unknown): GameState | null {
       )
         restored.queueOrder = customer.queueOrder;
       // A leaving shopper has already paid. Never let its old basket pay twice.
-      if (restored.state === 'LEAVING') restored.basket = emptyItems();
-      if (
-        ['MOVING_TO_SECOND_CHECKOUT', 'SECOND_QUEUEING', 'SECOND_PAYING'].includes(
-          restored.state,
-        ) &&
-        !state.upgrades.secondCashier
-      ) {
+      if (restored.state === 'LEAVING') {
+        restored.basket = emptyItems();
+        delete restored.breakfastCombo;
+        delete restored.breakfastAddOn;
+      }
+      const lane = extraCheckoutFor(restored.state);
+      if (lane && !state.upgrades[lane.upgrade]) {
         restored.state = 'MOVING_TO_CHECKOUT';
         restored.path = [];
       }
       if (
-        [
-          'QUEUEING',
-          'PAYING',
-          'MOVING_TO_CHECKOUT',
-          'SECOND_QUEUEING',
-          'SECOND_PAYING',
-          'MOVING_TO_SECOND_CHECKOUT',
-        ].includes(restored.state) &&
+        (lane || ['QUEUEING', 'PAYING', 'MOVING_TO_CHECKOUT'].includes(restored.state)) &&
         basketRoom === basketCapacity
       ) {
         restored.state = 'MOVING_TO_SHELF';
@@ -389,11 +435,17 @@ export function validateSave(value: unknown): GameState | null {
   state.checkoutProgress = state.customers.some((customer) => customer.state === 'PAYING')
     ? number(raw.checkoutProgress, 0, checkoutDuration(state) - 1)
     : 0;
-  state.secondCheckoutProgress = state.customers.some(
-    (customer) => customer.state === 'SECOND_PAYING',
-  )
-    ? number(raw.secondCheckoutProgress, 0, checkoutDuration(state) - 1)
-    : 0;
+  for (const lane of EXTRA_CHECKOUTS) {
+    const [first, ...duplicates] = state.customers
+      .filter((customer) => extraCheckoutFor(customer.state) === lane)
+      .sort((a, b) => (a.queueOrder ?? a.id) - (b.queueOrder ?? b.id));
+    for (const customer of duplicates) {
+      customer.state = 'MOVING_TO_CHECKOUT';
+      customer.path = [];
+    }
+    state[lane.progress] =
+      first?.state === lane.paying ? number(raw[lane.progress], 0, checkoutDuration(state) - 1) : 0;
+  }
   state.driveThroughServed = integer(raw.driveThroughServed);
   state.driveThroughSpawnElapsed = number(
     raw.driveThroughSpawnElapsed,
@@ -455,6 +507,30 @@ export function validateSave(value: unknown): GameState | null {
       ['WAITING_FOR_ITEMS', 'READY_TO_PAY', 'PAYING'].includes(order.state) &&
       (raw.layoutVersion !== LAYOUT_VERSION || order.x === GAME_CONFIG.driveThroughVehicleSpot.x),
   );
+  if (state.upgrades.driveRunner > 0) {
+    const savedRunner = object(raw.driveRunner);
+    const basket = emptyItems();
+    const storedBasket = object(savedRunner.basket);
+    let room = 4;
+    for (const { id } of PRODUCTS) {
+      if (!state.unlockedProducts.includes(id)) continue;
+      basket[id] = integer(storedBasket[id], 0, room);
+      room -= basket[id];
+    }
+    const orderId = integer(savedRunner.orderId);
+    const carriesForActive =
+      activeDriveOrder?.state === 'WAITING_FOR_ITEMS' &&
+      activeDriveOrder.id === orderId &&
+      PRODUCTS.every(
+        ({ id }) => basket[id] <= activeDriveOrder.requested[id] - activeDriveOrder.delivered[id],
+      );
+    state.driveRunner = {
+      ...point(savedRunner, GAME_CONFIG.driveThroughRunnerSpot),
+      basket,
+      moving: false,
+      orderId: carriesForActive && room < 4 ? orderId : null,
+    };
+  }
   state.driveThroughHandoffProgress =
     activeDriveOrder?.state === 'WAITING_FOR_ITEMS'
       ? number(raw.driveThroughHandoffProgress, 0, GAME_CONFIG.driveThroughHandoffTime - 1)
@@ -503,6 +579,21 @@ export function validateSave(value: unknown): GameState | null {
   if (raw.layoutVersion !== LAYOUT_VERSION) migrateLayout(state);
   restoreOffice(raw.office, state);
   state.career = validateCareer(raw.career, state);
+  state.marketRhythm = readMarketRhythm(raw.marketRhythm, state);
+  const combo = object(raw.comboDisplay);
+  if (combo.purchased === true && comboDisplayUnlocked(state)) {
+    state.comboDisplay = { purchased: true, sold: integer(combo.sold, 0, state.totalServed) };
+  } else {
+    for (const customer of state.customers) {
+      if (!customer.breakfastCombo) continue;
+      delete customer.breakfastCombo;
+      delete customer.breakfastAddOn;
+      if (['MOVING_TO_SHELF', 'WAITING_FOR_PRODUCT'].includes(customer.state)) {
+        customer.state = 'MOVING_TO_SHELF';
+        customer.path = [];
+      }
+    }
+  }
   return state;
 }
 

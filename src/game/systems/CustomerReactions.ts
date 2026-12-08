@@ -1,4 +1,5 @@
 import type { CustomerData, GameState } from '../types';
+import { extraCheckoutFor } from '../data/checkouts';
 import { remainingCustomerNeed } from './CustomerSystem';
 
 export const CUSTOMER_REACTIONS = { queueDelayMs: 30000, purchaseDurationMs: 2200 } as const;
@@ -15,10 +16,12 @@ export function customerEmoji(state: GameState, customer: CustomerData): string 
     state.shelves[customer.targetProduct] === 0
   )
     return '😕';
+  const lane = extraCheckoutFor(customer.state);
   if (
-    ['MOVING_TO_CHECKOUT', 'QUEUEING', 'MOVING_TO_SECOND_CHECKOUT', 'SECOND_QUEUEING'].includes(
-      customer.state,
-    ) &&
+    (customer.state === 'MOVING_TO_CHECKOUT' ||
+      customer.state === 'QUEUEING' ||
+      customer.state === lane?.moving ||
+      customer.state === lane?.queueing) &&
     (customer.checkoutWaitElapsed ?? 0) >= CUSTOMER_REACTIONS.queueDelayMs
   )
     return '😠';

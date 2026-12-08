@@ -1,4 +1,5 @@
 import { PRODUCTS, emptyItems } from '../data/products';
+import { extraCheckoutFor } from '../data/checkouts';
 import type { CustomerData, GameEvent, GameState } from '../types';
 import { InventorySystem } from './InventorySystem';
 import { exitRoute } from './Navigation';
@@ -18,13 +19,14 @@ export class PatienceSystem {
   update(deltaMs: number): void {
     if (!Number.isFinite(deltaMs) || deltaMs <= 0) return;
     for (const customer of this.state.customers) {
-      if (['QUEUEING', 'SECOND_QUEUEING'].includes(customer.state))
+      const lane = extraCheckoutFor(customer.state);
+      const waitingAtCheckout = customer.state === 'QUEUEING' || customer.state === lane?.queueing;
+      if (waitingAtCheckout)
         customer.checkoutWaitElapsed = Math.min(
           CUSTOMER_PATIENCE_MS,
           (customer.checkoutWaitElapsed ?? 0) + deltaMs,
         );
-      if (!['WAITING_FOR_PRODUCT', 'QUEUEING', 'SECOND_QUEUEING'].includes(customer.state))
-        continue;
+      if (customer.state !== 'WAITING_FOR_PRODUCT' && !waitingAtCheckout) continue;
       customer.patienceElapsed = Math.min(
         CUSTOMER_PATIENCE_MS,
         (customer.patienceElapsed ?? 0) + deltaMs,

@@ -6,12 +6,16 @@ import {
   REGULARS,
   SHOP_STYLES,
 } from '../data/career';
+import { FISH_BATCH_SIZE, FISH_FRY_COST, FISH_GROW_MS } from '../data/fishery';
 import { MACHINES } from '../data/machines';
 import { PRODUCTS } from '../data/products';
+import { SHOP_THEME_PALETTES } from '../rendering/shopThemes';
 import { businessInsight } from '../systems/BusinessInsights';
 import { contractProgress } from '../systems/CareerSystem';
 import type { GameState } from '../types';
 import { icon, productIcon } from './icons';
+
+const colorHex = (color: number) => '#' + color.toString(16).padStart(6, '0');
 
 export function insightPanel(state: GameState): string {
   const insight = businessInsight(state);
@@ -49,11 +53,27 @@ export function goalsPanel(state: GameState): string {
         )
         .join(' · ')
     : '';
+  const themeOptions = SHOP_STYLES.map((theme) => {
+    const selected = state.career.style === theme.id;
+    const locked = state.career.contractsCompleted < theme.contracts;
+    const { floor, trim, awning, awningStripe } = SHOP_THEME_PALETTES[theme.id];
+    const palette = `--theme-floor:${colorHex(floor)};--theme-trim:${colorHex(trim)};--theme-awning:${colorHex(awning)};--theme-stripe:${colorHex(awningStripe)}`;
+    const status = selected
+      ? 'In use'
+      : locked
+        ? `Locked · ${state.career.contractsCompleted}/${theme.contracts} contracts`
+        : 'Unlocked';
+    return `<button type="button" id="theme-${theme.id}" class="secondary-button theme-option" data-style="${theme.id}" aria-pressed="${selected}" style="${palette}" ${locked ? 'disabled' : ''}>
+      <span class="theme-swatch" aria-hidden="true"></span>
+      <span class="theme-option-copy"><strong>${theme.name}</strong><small>${status}</small></span>
+      ${selected ? icon('check', 18) : locked ? icon('lock', 16) : ''}
+    </button>`;
+  }).join('');
   return `${picker}<section class="chapter-card"><span class="eyebrow">CHAPTER ${chapter + 1} OF 5</span><h3>${CHAPTERS[chapter].name}</h3><p>${CHAPTERS[chapter].goal}</p><strong>${goal.title}</strong><p>${goal.detail}</p><details><summary>Your business journey</summary><ol>${CHAPTERS.map((c, i) => `<li ${i === chapter ? 'aria-current="step"' : ''}>${c.name}${i < chapter ? ' · reached' : ''}</li>`).join('')}</ol></details></section>
     <h3>Business milestones</h3>${cards.slice(0, 3).join('')}${cards.length > 3 ? `<details class="future-upgrades"><summary${laterRewardDot}>Later milestones (${cards.length - 3})</summary>${cards.slice(3).join('')}</details>` : ''}
     <section class="contract-panel"><h3>Choose your next contract</h3><p>Optional, no expiry and no daily streak. Only sales made after accepting count. Rewards are claimed here.</p>${contract ? `<strong>${contract.kind === 'drive' ? `${Math.min(contract.targetOrders, state.driveThroughServed - contract.ordersAtStart)}/${contract.targetOrders} drive-through orders` : requirements}</strong><progress max="1" value="${contractCompletion}" aria-label="Contract progress"></progress><p>Reward: $${contract.rewardMoney} + ${contract.rewardXp} XP</p><div class="dialog-actions"><button class="primary-button${showRewardDots && contractCompletion >= 1 ? ' reward-pending' : ''}" id="claim-contract" ${contractCompletion >= 1 ? '' : 'disabled'}>Claim contract</button><button class="secondary-button" id="cancel-contract">Abandon contract</button></div>` : `<div class="contract-options"><button class="secondary-button" data-contract="produce" ${state.totalServed < 10 ? 'disabled' : ''}>Fresh produce<br><small>Sell 24 of one crop</small></button><button class="secondary-button" data-contract="variety" ${state.totalServed < 10 ? 'disabled' : ''}>Mixed shopping<br><small>Sell 10 each of up to 3 products</small></button><button class="secondary-button" data-contract="drive" ${state.totalServed < 10 || !state.upgrades.driveThrough ? 'disabled' : ''}>Delivery round<br><small>Complete 8 drive-through orders</small></button></div>${state.totalServed < 10 ? '<small>Contracts open after 10 paid orders.</small>' : ''}`}</section>
     <section class="regulars-panel"><h3>Your regulars</h3><p>A familiar face arrives every eight shoppers after your first 10 sales. Serve their favorite product; every fifth successful visit earns 25 XP.</p>${REGULARS.map((r) => `<article class="regular-card"><span class="regular-avatar" style="background:#${r.color.toString(16)}">${r.name[0]}</span><div><strong>${r.name}</strong><p>${r.story}</p><small>${state.career.regularVisits[r.id] ?? 0} happy visits${state.unlockedProducts.includes(r.product) ? '' : ' · unlock their favorite product to meet them'}</small></div></article>`).join('')}</section>
-    <section class="style-panel"><h3>Make it yours</h3><p>${state.career.contractsCompleted} contracts completed. Earn shop-sign themes without spending your upgrade money.</p><div class="contract-options">${SHOP_STYLES.map((s) => `<button class="secondary-button" data-style="${s.id}" ${state.career.contractsCompleted < s.contracts ? 'disabled' : ''} aria-pressed="${state.career.style === s.id}">${s.name}<small>${s.contracts ? `${s.contracts} contracts` : 'Available from the start'}</small></button>`).join('')}</div></section>
+    <section class="style-panel" aria-labelledby="shop-themes-heading"><h3 id="shop-themes-heading">Make it yours</h3><div class="theme-options">${themeOptions}</div></section>
     <section class="shop-report"><h3>Business report</h3><p>${state.totalServed} paid orders · ${state.totalWalkouts} walkouts · $${state.totalEarned.toLocaleString()} lifetime earnings</p><details><summary>Product sales since this update</summary><div class="sales-grid">${PRODUCTS.filter(
       (p) => state.unlockedProducts.includes(p.id),
     )
@@ -88,12 +108,34 @@ export function staffPanel(state: GameState): string {
       detail: 'Prioritize loading machines and collecting finished goods.',
     },
   ];
-  const products = PRODUCTS.filter((p) => state.unlockedProducts.includes(p.id)).map((p) => ({
-    id: p.id,
-    name: p.plural,
-    image: productIcon(p.id),
-    detail: `Keep the ${p.plural.toLowerCase()} shelf supplied.`,
-  }));
+  const products = PRODUCTS.filter((product) =>
+    state.unlockedProducts.includes(product.id),
+  ).flatMap((product) => {
+    const image = productIcon(product.id);
+    if (product.id === 'fish')
+      return [
+        {
+          id: product.id,
+          name: product.plural,
+          image,
+          detail: 'Net mature perch from the pond and stock the live fish tank. You buy the fry.',
+        },
+        {
+          id: 'fish-fry',
+          name: `Raise perch · $${FISH_FRY_COST}/batch`,
+          image,
+          detail: `Buy fry only when the pond is empty and the live fish tank needs at least ${FISH_BATCH_SIZE} fish. Grow for ${FISH_GROW_MS / 1000}s, then net and stock the fish.`,
+        },
+      ];
+    return [
+      {
+        id: product.id,
+        name: product.plural,
+        image,
+        detail: `Keep the ${product.plural.toLowerCase()} shelf supplied.`,
+      },
+    ];
+  });
   return (
     report +
     `<section class="staff-priorities"><h3>Team focus</h3><p>Choose what each helper does first. They finish their current delivery and help elsewhere when their focus is covered.</p>${state.workers

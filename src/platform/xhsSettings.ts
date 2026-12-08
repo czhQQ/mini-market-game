@@ -2,6 +2,7 @@ import type { GameEngine } from '../game/systems/GameEngine';
 import type { SaveSystem } from '../game/systems/SaveSystem';
 import { mountMovementSettings } from '../game/ui/MovementSettings';
 import { confirmAction } from '../game/ui/ConfirmDialog';
+import { isManualLandscapeEnabled, setManualLandscapeEnabled } from './xhsLandscape';
 
 export function mountSettingsExtras(
   dialog: HTMLDialogElement,
@@ -9,7 +10,7 @@ export function mountSettingsExtras(
   save: SaveSystem,
   actions: { persist(): void; pauseChanged(): void; restoreReady(): void },
 ): void {
-  const note = dialog.querySelector('p:last-child');
+  const note = dialog.querySelector('#settings-save-note');
   if (note)
     note.textContent =
       save.durability() === false
@@ -29,13 +30,21 @@ export function mountSettingsExtras(
       });
     }
   }
-  dialog.insertAdjacentHTML(
-    'beforeend',
-    `
-    <section class="comfort-settings"><h3>画面与暂停</h3>
-    <label class="setting-row"><span>省电模式<small>减少渲染帧数，适合长时间经营。</small></span><input type="checkbox" id="low-power"></label>
-    <label class="setting-row"><span>暂停时停止营业<small>打开管理、设置或暂停时，店内计时也会停止。</small></span><input type="checkbox" id="safe-pause"></label></section>`,
+  dialog.querySelector('#market-display-title')?.insertAdjacentHTML(
+    'afterend',
+    `<label class="setting-row">
+      <span><span id="market-landscape-label">横屏模式</span><small id="market-landscape-hint">开启后请把手机横过来。可在这里关闭，恢复竖屏。</small></span>
+      <span class="market-settings-switch">
+        <input type="checkbox" id="market-landscape-toggle" aria-labelledby="market-landscape-label" aria-describedby="market-landscape-hint">
+        <span aria-hidden="true"></span>
+      </span>
+    </label>`,
   );
+  const landscape = dialog.querySelector<HTMLInputElement>('#market-landscape-toggle');
+  if (landscape) {
+    landscape.checked = isManualLandscapeEnabled();
+    landscape.addEventListener('change', () => setManualLandscapeEnabled(landscape.checked));
+  }
   mountMovementSettings(dialog, engine, actions.persist);
   for (const [id, field] of [
     ['low-power', 'lowPower'],

@@ -10,6 +10,8 @@ import { helperCapacity } from '../src/game/systems/WorkerSystem';
 import type { GameState, ItemCounts, ProductId, UpgradeId } from '../src/game/types';
 
 const duration = 15 * 60_000;
+// This fixture runs with no player harvesting. Paid pond batches use the manual fishery loop.
+const automatedProducts = PRODUCTS.filter(({ id }) => id !== 'fish');
 const basketValue = (basket: ItemCounts): number =>
   PRODUCTS.reduce((total, product) => total + basket[product.id] * product.sellingPrice, 0);
 
@@ -106,7 +108,7 @@ function establishStore(marketing: number, speed: number, capacity: number): Gam
   // or worker basket receives injected stock: all sales depend on real helpers.
   engine.state.player = { x: 105, y: 450 };
   expect(engine.state.shelves).toEqual(emptyItems());
-  expect(engine.state.unlockedProducts).toEqual(PRODUCTS.map(({ id }) => id));
+  expect(engine.state.unlockedProducts).toEqual(automatedProducts.map(({ id }) => id));
   engine.drainEvents();
   return engine;
 }
@@ -219,14 +221,14 @@ describe('expanded store endurance through real production', () => {
       }
       expect(reloaded).toBe(true);
       expect([...everStocked].sort(), 'helpers eventually stock every product').toEqual(
-        PRODUCTS.map(({ id }) => id).sort(),
+        automatedProducts.map(({ id }) => id).sort(),
       );
       expect(
         emptiedAfterStock.size,
         'customer demand naturally depletes stocked shelves',
       ).toBeGreaterThan(0);
       expect([...batchObserved].sort()).toEqual(MACHINES.map(({ id }) => id).sort());
-      for (const product of PRODUCTS)
+      for (const product of automatedProducts)
         expect(sold[product.id], `${product.id} reaches a paid basket`).toBeGreaterThan(0);
       expect(lateSales, 'sales continue during the last three minutes').toBeGreaterThan(8);
       expect(duration - lastSaleAt, 'cashier still receives customers at the end').toBeLessThan(
