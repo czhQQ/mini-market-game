@@ -9,6 +9,7 @@ import {
   Group,
   Mesh,
   MeshStandardMaterial,
+  Quaternion,
   SphereGeometry,
   Vector3,
 } from 'three';
@@ -352,8 +353,17 @@ export function createCow(): Group {
 }
 
 export type OfficePose = 'walking' | 'typing' | 'paperwork' | 'carrying' | 'deposit';
+type KitchenHandPoint = readonly [x: number, y: number, z: number];
+export interface KitchenHandPose {
+  left?: KitchenHandPoint;
+  right?: KitchenHandPoint;
+  lean?: number;
+  weight?: number;
+}
+
 export interface CharacterModel {
   setOfficePose?(pose: OfficePose): void;
+  setKitchenHands?(pose: KitchenHandPose | null): void;
   dispose?(): void;
   reach(action: HandAction): void;
   setCartPose?(pushing: boolean): void;
@@ -363,6 +373,62 @@ export interface CharacterModel {
   setInventory(items: Partial<ItemCounts>): void;
   setColor(color: number): void;
   setFacing(dx: number, dy: number): void;
+}
+
+const chefUpperArm = 0.103;
+const chefForearm = 0.102;
+
+function createKitchenArms(arms: Group[], elbows: Group[], body: Group) {
+  const down = new Vector3(0, -1, 0);
+  const target = new Vector3();
+  const upper = new Vector3();
+  const pole = new Vector3();
+  const forearm = new Vector3();
+  const transform = new Quaternion();
+
+  return (pose: KitchenHandPose | null, bob: number): void => {
+    const weight = pose ? Math.max(0, Math.min(1, pose.weight ?? 1)) : 0;
+    const lean = (pose?.lean ?? 0) * weight;
+    body.rotation.x = lean;
+    body.position.y = bob + lean * 0.1;
+    body.position.z = lean * 0.23;
+
+    for (let index = 0; index < 2; index++) {
+      const arm = arms[index];
+      const elbow = elbows[index];
+      const sign = index ? 1 : -1;
+      arm.rotation.set(0, 0, sign * 0.14);
+      elbow.rotation.set(0.18, 0, 0);
+      const point = index ? pose?.right : pose?.left;
+      if (!point || !weight) continue;
+
+      // Transform the work surface back through the chef's lean before bending the arm.
+      target
+        .set(...point)
+        .sub(body.position)
+        .applyQuaternion(transform.copy(body.quaternion).invert())
+        .sub(arm.position);
+      const length = target.length();
+      if (length < 0.001) continue;
+      const reach = Math.min(chefUpperArm + chefForearm - 0.001, length);
+      target.multiplyScalar(1 / length);
+      pole.set(sign * 0.35, -1, 0);
+      pole.addScaledVector(target, -pole.dot(target)).normalize();
+      const along = (chefUpperArm ** 2 - chefForearm ** 2 + reach ** 2) / (2 * reach);
+      const bend = Math.sqrt(Math.max(0, chefUpperArm ** 2 - along ** 2));
+      upper.copy(target).multiplyScalar(along).addScaledVector(pole, bend);
+      transform.setFromUnitVectors(down, forearm.copy(upper).normalize());
+      arm.quaternion.slerp(transform, weight);
+      forearm
+        .copy(target)
+        .multiplyScalar(reach)
+        .sub(upper)
+        .applyQuaternion(transform.invert())
+        .normalize();
+      transform.setFromUnitVectors(down, forearm);
+      elbow.quaternion.slerp(transform, weight);
+    }
+  };
 }
 
 function poseCartArm(arm: Group, side: number, pushing: boolean): void {
@@ -382,7 +448,7 @@ function poseCartArm(arm: Group, side: number, pushing: boolean): void {
 
 /** Rounded, modestly proportioned people. Their forward direction is +Z. */
 export function createCharacter(
-  kind: 'player' | 'customer' | 'cashier' | 'office',
+  kind: 'player' | 'customer' | 'cashier' | 'office' | 'chef',
   color = kind === 'customer' ? 0xe9a458 : PALETTE.teal,
   pushesCart = false,
 ): CharacterModel {
@@ -435,20 +501,25 @@ export function createCharacter(
   const arms: Group[] = [];
   const elbows: Group[] = [];
   const sleeves: Mesh[] = [];
+  const articulated = kind === 'office' || kind === 'chef';
   for (const side of [-1, 1]) {
     const arm = at(body, new Group(), side * 0.11, 0.405, 0);
     sleeves.push(at(arm, pill(0.036, 0.038, color), 0, -0.031, 0));
-    const elbow = kind === 'office' ? at(arm, new Group(), 0, -0.085, 0) : arm;
-    if (kind === 'office') elbows.push(elbow);
-    at(elbow, pill(0.027, 0.072, PALETTE.skin), 0, kind === 'office' ? -0.035 : -0.095, 0);
+    const elbow = articulated
+      ? at(arm, new Group(), 0, kind === 'chef' ? -chefUpperArm : -0.085, 0)
+      : arm;
+    if (articulated) elbows.push(elbow);
+    if (kind === 'chef') at(arm, pill(0.026, 0.038, PALETTE.skin), 0, -0.067, 0);
+    at(elbow, pill(0.027, 0.072, PALETTE.skin), 0, articulated ? -0.035 : -0.095, 0);
     const hand = at(
       elbow,
       ball(0.03, 0.034, 0.03, PALETTE.skin),
       0,
-      kind === 'office' ? -0.085 : -0.151,
+      kind === 'chef' ? -chefForearm : articulated ? -0.085 : -0.151,
       0,
     );
     arm.rotation.z = side * 0.14;
+    if (kind === 'chef') hand.name = side < 0 ? 'KitchenHandL' : 'KitchenHandR';
     if (pushesCart) {
       hand.name = side < 0 ? 'CartHandL' : 'CartHandR';
       poseCartArm(arm, side, true);
@@ -468,7 +539,7 @@ export function createCharacter(
   }
 
   let cap: Mesh | undefined;
-  if (kind === 'player' || kind === 'cashier') {
+  if (kind === 'player' || kind === 'cashier' || kind === 'chef') {
     // A soft work cap and a separate cream shirt make the apron distinct.
     cap = at(body, ball(0.082, 0.04, 0.076, color), 0, 0.613, -0.004);
     const brim = at(body, roundedBox(0.13, 0.016, 0.083, 0.008, color), 0, 0.603, 0.058);
@@ -504,11 +575,16 @@ export function createCharacter(
   let lastTime = 0;
   let regularApron: Mesh | undefined;
   let handMotion: ReachMotion | undefined;
+  const animateKitchen = kind === 'chef' ? createKitchenArms(arms, elbows, body) : undefined;
+  let kitchenHands: KitchenHandPose | null = null;
 
   return {
     group,
     setOfficePose(pose) {
       officePose = pose;
+    },
+    setKitchenHands(pose) {
+      kitchenHands = pose;
     },
     reach(action) {
       if (pushesCart) return;
@@ -598,6 +674,7 @@ export function createCharacter(
               : -0.15;
         });
       }
+      animateKitchen?.(kitchenHands, bob);
       cargo.rotation.x = moving ? stride * 0.035 : 0;
       cargo.rotation.z = moving ? stride * 0.04 : 0;
     },

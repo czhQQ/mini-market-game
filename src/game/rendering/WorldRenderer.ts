@@ -22,6 +22,7 @@ import type { BufferGeometry, Material, Texture } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GAME_CONFIG } from '../data/gameConfig';
 import { HOT_FOOD, HOT_FOOD_MENU } from '../data/hotFood';
+import { kitchenCookingProgress } from './world/kitchenMotion';
 import { KITCHEN_LAYOUT, KITCHEN_STATIONS } from '../data/kitchenLayout';
 import { AVA_DISPLAY, AVA_HANDOFF, avaHandoffUnlocked, avaOrderReady } from '../data/avaOrders';
 import { REGULARS, SHOP_STYLES } from '../data/career';
@@ -1077,9 +1078,9 @@ export class WorldRenderer {
     kitchen.counter.update(state);
     for (const { dish, bench, chef } of kitchen.stations) {
       const staff = state.hotFood.chefs[dish];
-      const chefWorking = Boolean(staff.job && staff.job.remainingMs > 0);
-      bench.update(time, chefWorking || state.hotFood.manualJob?.dish === dish);
-      chef.update(time, staff.hired, chefWorking);
+      const chefProgress = kitchenCookingProgress(state, dish, 'chef');
+      bench.update(time, chefProgress ?? kitchenCookingProgress(state, dish, 'player'));
+      chef.update(time, staff.hired, chefProgress);
     }
   }
 

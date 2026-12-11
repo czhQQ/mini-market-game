@@ -31,6 +31,12 @@ import { t } from '../../i18n';
 import { SHOP_THEME_PALETTES, SHOP_THEME_PLANTERS } from './shopThemes';
 import { itemCount, uncommittedItems } from '../systems/InventorySystem';
 import { cartRackCenter, cartRackLayout, cartRackOffset } from './world/CartParking';
+import {
+  cornFlipAmount,
+  kitchenCookingProgress,
+  ovenDoorOpen,
+  ovenTrayOut,
+} from './world/kitchenMotion';
 
 const produce: Record<ProductId, string> = {
   tomato: '🍅',
@@ -103,6 +109,15 @@ export class CanvasMarket {
     this.ctx.beginPath();
     this.ctx.arc(p.x, p.y, radius, 0, Math.PI * 2);
     this.ctx.fill();
+  }
+  private line(from: Vec2, to: Vec2, color: string, width: number): void {
+    const c = this.ctx;
+    c.beginPath();
+    c.moveTo(from.x, from.y);
+    c.lineTo(to.x, to.y);
+    c.strokeStyle = color;
+    c.lineWidth = width;
+    c.stroke();
   }
   private text(p: Vec2, label: string, size: number, ink: string): void {
     const c = this.ctx;
@@ -326,7 +341,8 @@ export class CanvasMarket {
       const { label, center, chefSpot, playerSpot } = KITCHEN_STATIONS[dish];
       const cornTable = dish === 'grilledCorn';
       const staff = state.hotFood.chefs[dish];
-      const working = Boolean(staff.job && staff.job.remainingMs > 0);
+      const staffProgress = kitchenCookingProgress(state, dish, 'chef');
+      const progress = staffProgress ?? kitchenCookingProgress(state, dish, 'player');
       if (staff.hired) {
         this.person(chefSpot, cornTable ? '#6e925c' : '#ad7265');
         for (const dx of [-5, 0, 5])
@@ -337,24 +353,74 @@ export class CanvasMarket {
         '#a76f4d',
       );
       this.floor(rectangle(center, 53, 23), '#e6bc8e');
-      this.floor(rectangle({ x: center.x - 17, y: center.y }, 23, 16), '#b98159');
-      this.circle({ x: center.x + 30, y: center.y }, 15, cornTable ? '#688756' : '#ae7454');
-      const movement =
-        working || state.hotFood.manualJob?.dish === dish ? Math.sin(time / 155) * 2 : 0;
-      this.text(
-        { x: center.x - 17 + movement, y: center.y },
-        cornTable ? '🌽' : '🍞',
-        21,
-        '#5b3c2b',
-      );
-      this.text({ x: center.x + 30, y: center.y }, cornTable ? '🌽' : '🧀', 13, '#5b3c2b');
-      if (working) {
-        for (const dx of [-8, 8])
-          this.circle({ x: chefSpot.x + dx, y: chefSpot.y + 15 + movement }, 3, '#e4b38b');
+      if (cornTable) {
+        this.drawKitchenCornRack(center, progress, time);
+        this.circle({ x: center.x + 33, y: center.y + 8 }, 14, '#688756');
+        this.text({ x: center.x + 33, y: center.y + 8 }, '🌽', 16, '#5b3c2b');
+        if (staffProgress !== null && staffProgress > 0.34 && staffProgress < 0.7) {
+          const turn = cornFlipAmount(staffProgress);
+          const hand = { x: chefSpot.x - 11, y: chefSpot.y + 17 + 11 * Math.sin(turn * Math.PI) };
+          this.line(hand, { x: center.x - 14, y: center.y - 11 }, '#aeb8ad', 4);
+          this.circle(hand, 4, '#e4b38b');
+        }
+      } else {
+        this.drawKitchenToastOven(center, progress);
+        this.text({ x: center.x + 32, y: center.y + 13 }, '🧀', 16, '#5b3c2b');
+        if (staffProgress !== null && ovenDoorOpen(staffProgress) > 0.12) {
+          const out = ovenTrayOut(staffProgress);
+          for (const dx of [-6, 6])
+            this.circle({ x: center.x - 8 + out * 25 + dx, y: center.y - 19 }, 3.5, '#e4b38b');
+        }
       }
       this.text({ x: center.x, y: center.y + 34 }, t(label), 14, cornTable ? '#375833' : '#724941');
       this.spot(playerSpot);
     }
+  }
+  private drawKitchenCornRack(center: Vec2, progress: number | null, time: number): void {
+    const c = this.ctx;
+    const x = center.x - 15;
+    const y = center.y - 3;
+    this.floor(rectangle({ x, y }, 27, 18), '#995a47');
+    const glow = Math.sin(time / 103) > 0;
+    this.floor(
+      rectangle({ x, y }, 23, 14),
+      progress === null ? '#514741' : glow ? '#ba5635' : '#dc6b39',
+    );
+    for (let bar = -18; bar <= 18; bar += 6) {
+      this.line({ x: x + bar, y: y - 14 }, { x: x + bar, y: y + 14 }, '#a0a99e', 1.7);
+    }
+    if (progress === null) return;
+    const angle = cornFlipAmount(progress) * Math.PI;
+    const width = 3 + 5.5 * Math.abs(Math.cos(angle));
+    c.save();
+    c.translate(x, y - 4 - Math.sin(angle) * 5);
+    c.rotate(-0.2);
+    c.fillStyle = angle > Math.PI / 2 ? '#efb744' : '#ffcf57';
+    c.beginPath();
+    c.ellipse(0, 0, 17, width, 0, 0, Math.PI * 2);
+    c.fill();
+    for (const bar of [-8, -2, 4, 10]) {
+      c.fillStyle = angle > Math.PI / 2 ? '#855032' : '#fff08c';
+      c.fillRect(bar, -width * 0.43, 2, width * 0.86);
+    }
+    c.restore();
+  }
+  private drawKitchenToastOven(center: Vec2, progress: number | null): void {
+    const x = center.x - 22;
+    const y = center.y - 6;
+    const door = progress === null ? 0 : ovenDoorOpen(progress);
+    const trayOut = progress === null ? 0 : ovenTrayOut(progress);
+    this.floor(rectangle({ x, y }, 21, 19), '#745d52');
+    this.floor(rectangle({ x: x + 9, y }, 9, 14), progress === null ? '#534745' : '#d58343');
+    this.floor(rectangle({ x: x + 19 + door * 9, y }, 3 + door * 7, 15), '#5a514b');
+    this.floor(rectangle({ x: x + 19 + door * 9, y }, 1 + door * 4, 11), '#91aa9f');
+    if (progress !== null) {
+      const tray = { x: x + 8 + trayOut * 29, y };
+      this.floor(rectangle(tray, 12, 9), '#66635c');
+      this.floor(rectangle(tray, 8, 6), '#ebbf68');
+      this.circle(tray, 2, '#bf7038');
+    }
+    this.circle({ x: x + 3, y: y - 13 }, 3, progress === null ? '#958a72' : '#ffd27b');
   }
   private swimFish(
     center: Vec2,

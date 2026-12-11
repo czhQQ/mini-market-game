@@ -153,6 +153,53 @@ test('two dedicated kitchen worktables and cooks render in the expanded store', 
       ),
     )
     .toEqual([true, true]);
+  const motion = await page.evaluate(() => {
+    const { engine, world, setPaused } = window.__MARKET__;
+    setPaused(true);
+    const { state } = engine;
+    const corn = world.scene.getObjectByName('kitchen-corn-turning')!;
+    const door = world.scene.getObjectByName('kitchen-oven-door')!;
+    const tray = world.scene.getObjectByName('kitchen-oven-tray')!;
+    const hand = (dish: string, joint: string) => {
+      const member = world.scene.getObjectByName(`kitchen-chef:${dish}`)!.getObjectByName(joint)!;
+      return member.getWorldPosition(member.position.clone()).toArray();
+    };
+    const render = (cornProgress: number, toastProgress: number, time: number) => {
+      state.hotFood.chefs.grilledCorn.job = {
+        dish: 'grilledCorn',
+        quantity: 2,
+        remainingMs: 6000 * (1 - cornProgress),
+      };
+      state.hotFood.chefs.tomatoCheeseToast.job = {
+        dish: 'tomatoCheeseToast',
+        quantity: 2,
+        remainingMs: 7000 * (1 - toastProgress),
+      };
+      world.update(state, time, 16);
+      return {
+        corn: corn.rotation.x,
+        door: door.rotation.x,
+        tray: tray.position.z,
+        cornHand: hand('grilledCorn', 'KitchenHandL'),
+        toastHand: hand('tomatoCheeseToast', 'KitchenHandR'),
+      };
+    };
+    return {
+      loading: render(0.1, 0.08, 600),
+      cooking: render(0.52, 0.5, 3500),
+      plating: render(0.7, 0.94, 6400),
+    };
+  });
+  expect(motion.loading.corn).toBeCloseTo(0);
+  expect(motion.cooking.corn).toBeGreaterThan(0.8);
+  expect(motion.plating.corn).toBeCloseTo(Math.PI);
+  expect(motion.loading.door).toBeGreaterThan(1);
+  expect(motion.cooking.door).toBeCloseTo(0);
+  expect(motion.plating.door).toBeGreaterThan(1);
+  expect(motion.loading.tray - motion.cooking.tray).toBeGreaterThan(0.2);
+  expect(motion.plating.tray - motion.cooking.tray).toBeGreaterThan(0.2);
+  expect(motion.cooking.cornHand[1] - motion.loading.cornHand[1]).toBeGreaterThan(0.1);
+  expect(motion.plating.toastHand[1] - motion.cooking.toastHand[1]).toBeGreaterThan(0.1);
   await page.screenshot({ path: 'test-results/lively-kitchen.png' });
 });
 
