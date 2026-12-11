@@ -1102,7 +1102,7 @@ export class WorldRenderer {
       background: '#83533b',
       border: false,
     });
-    retailSign.object.position.set(retailCenter.x, 0.58, retailCenter.z + 0.25);
+    retailSign.object.position.set(retailCenter.x, 0.34, retailCenter.z + 0.62);
     const kitchenSign = label(group, 'Open kitchen', 1.14, 0.23, {
       id: 'kitchen:area',
       kind: 'area',

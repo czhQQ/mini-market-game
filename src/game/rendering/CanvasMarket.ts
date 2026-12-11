@@ -329,7 +329,13 @@ export class CanvasMarket {
   private drawHotFood(state: GameState, time: number): void {
     if (!state.hotFood.purchased) return;
     this.floor(HOT_FOOD_RETAIL_BOUNDS, '#ead29f');
-    this.text({ x: 1100, y: 174 }, t('Hot food'), 16, '#734a36');
+    const retail = HOT_FOOD_RETAIL_BOUNDS;
+    this.text(
+      { x: (retail.left + retail.right) / 2, y: retail.bottom + 23 },
+      t('Hot food'),
+      16,
+      '#734a36',
+    );
     this.text(HOT_FOOD.playerSpot, t('Open kitchen'), 17, '#526758');
     for (const dish of HOT_FOOD_MENU) {
       const shelf = HOT_FOOD_SHELVES[dish];

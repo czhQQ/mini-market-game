@@ -359,7 +359,7 @@ export function createHotFoodShelf(dish: HotFoodDish) {
     background: '#fff1d3',
     border: false,
   });
-  stock.object.position.set(0, 0.3, depth / 2 + 0.03);
+  stock.object.position.set(0, 0.28, depth / 2 + 0.12);
   const stand = ring(group, 0.17, C.gold, 0.028);
   stand.position.x = (shelf.stockSpot.x - shelf.position.x) / 100;
   stand.position.z = (shelf.stockSpot.y - shelf.position.y) / 100;
