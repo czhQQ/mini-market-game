@@ -4,7 +4,7 @@ import { BREAKFAST_COMBO, breakfastComboStandSpot, canBuyComboDisplay } from '..
 import { sprintDuration } from '../data/movement';
 import { GAME_CONFIG } from '../data/gameConfig';
 import { FISH_BANK, FISH_TANK, fisheryUnlocked } from '../data/fishery';
-import { HOT_FOOD } from '../data/hotFood';
+import { HOT_FOOD, HOT_FOOD_MENU } from '../data/hotFood';
 import { northernWalkBound } from '../data/kitchenLayout';
 import { PRODUCTS, plotCount, plotPosition, productById } from '../data/products';
 import { MACHINES } from '../data/machines';
@@ -161,6 +161,14 @@ export class GameEngine {
     ])
       repairWalk(this.state, actor);
     repairWalk(this.state, this.state.office.accountant, 'accountant');
+    for (const dish of HOT_FOOD_MENU) {
+      const chef = this.state.hotFood.chefs[dish];
+      if (!chef.hired || canStand(this.state, chef.position, 'manager')) continue;
+      const stand = { ...chef.position, path: [] };
+      repairWalk(this.state, stand, 'manager');
+      chef.position = { x: stand.x, y: stand.y };
+    }
+    this.hotFood?.invalidateRoutes();
   }
   snapshot(): GameState {
     return structuredClone(this.state);

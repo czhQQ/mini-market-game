@@ -20,6 +20,7 @@ function graph(state: GameState, access: VaultAccess) {
     state.upgrades.driveThrough,
     state.upgrades.strawberryBeds > 0,
     state.upgrades.wheatPlots > 0,
+    state.upgrades.beehives > 0,
     fisheryUnlocked(state),
     avaHandoffUnlocked(state),
     state.career.avaOrders.displayPurchased,

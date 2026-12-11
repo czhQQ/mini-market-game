@@ -15,6 +15,7 @@ function market(): GameEngine {
   Object.assign(state.upgrades, {
     expansion: 4,
     corn: 1,
+    beehives: 1,
     wheatPlots: 1,
     pasteMachine: 1,
     dairyMachine: 1,
@@ -25,7 +26,7 @@ function market(): GameEngine {
   state.money = 4000;
   state.tutorialStep = 6;
   applyUpgradeEffects(state);
-  Object.assign(state.shelves, { bread: 12, corn: 12, cheese: 12, tomatoPaste: 12 });
+  Object.assign(state.shelves, { bread: 12, corn: 12, honey: 12, cheese: 12, tomatoPaste: 12 });
   return new GameEngine(state);
 }
 
@@ -35,7 +36,7 @@ function take(engine: GameEngine, product: ProductId): number {
 }
 
 describe('player-operated hot food counter', () => {
-  it('replaces the independent grill with a real raw-corn batch and cabinet limit', () => {
+  it('requires both corn and honey from the shop and holds finished portions until stocking', () => {
     const engine = market();
     engine.state.upgrades.expansion = 2;
     applyUpgradeEffects(engine.state);
@@ -54,8 +55,14 @@ describe('player-operated hot food counter', () => {
     expect(engine.hotFood.stageIngredients('grilledCorn')).toBe(0);
     engine.state.player = KITCHEN_STATIONS.grilledCorn.playerSpot;
     expect(engine.hotFood.stageIngredients('grilledCorn')).toBe(4);
+    expect(engine.hotFood.startCooking('grilledCorn')).toBe(false);
+    expect(take(engine, 'honey')).toBe(4);
+    expect(engine.state.shelves.honey).toBe(8);
+    engine.state.player = KITCHEN_STATIONS.grilledCorn.playerSpot;
+    expect(engine.hotFood.stageIngredients('grilledCorn')).toBe(4);
     expect(engine.hotFood.startCooking('grilledCorn')).toBe(true);
     expect(engine.state.inventory.corn).toBe(0);
+    expect(engine.state.inventory.honey).toBe(0);
     engine.hotFood.update(6000);
     expect(engine.hotFood.pickUpDish('grilledCorn')).toBe(4);
     expect(engine.hotFood.stockDish('grilledCorn')).toBe(0);
@@ -129,16 +136,19 @@ describe('player-operated hot food counter', () => {
     let engine = market();
     engine.hotFood.buy();
     expect(take(engine, 'corn')).toBe(4);
+    expect(take(engine, 'honey')).toBe(4);
     engine.state.player = KITCHEN_STATIONS.grilledCorn.playerSpot;
-    expect(engine.hotFood.stageIngredients('grilledCorn')).toBe(4);
+    expect(engine.hotFood.stageIngredients('grilledCorn')).toBe(8);
     expect(engine.hotFood.hireChef('grilledCorn')).toBe(true);
     expect(engine.hotFood.hireChef('grilledCorn')).toBe(false);
     expect(engine.hotFood.hireChef('tomatoCheeseToast')).toBe(true);
     expect(engine.hotFood.setChefTarget('tomatoCheeseToast', 4)).toBe(true);
     engine.hotFood.update(50);
     expect(engine.state.shelves.corn).toBe(8);
+    expect(engine.state.shelves.honey).toBe(8);
     expect(engine.state.shelves.bread).toBe(12);
     expect(engine.state.hotFood.staged.corn).toBe(4);
+    expect(engine.state.hotFood.staged.honey).toBe(4);
     expect(engine.hotFood.startCooking('grilledCorn')).toBe(true);
     for (let step = 0; step < 8; step++) engine.hotFood.update(50);
     expect(engine.state.hotFood.chefs.grilledCorn.position).not.toEqual(
@@ -173,6 +183,7 @@ describe('player-operated hot food counter', () => {
     expect(engine.hotFood.stockDish('grilledCorn')).toBe(4);
     expect(engine.state.hotFood.stock.grilledCorn).toBe(6);
     expect(engine.state.shelves.corn).toBe(6);
+    expect(engine.state.shelves.honey).toBe(6);
     until(() => engine.state.hotFood.stock.tomatoCheeseToast === 4);
     expect(engine.state.hotFood.stock.tomatoCheeseToast).toBe(4);
     expect(engine.state.hotFood.chefs.tomatoCheeseToast.position).toEqual(
@@ -183,6 +194,30 @@ describe('player-operated hot food counter', () => {
     expect(engine.state.shelves.bread).toBe(8);
     expect(engine.state.shelves.cheese).toBe(8);
     expect(engine.state.shelves.tomatoPaste).toBe(8);
+  });
+
+  it('keeps a paid corn chef and completes a pre-honey batch after reading an older save', () => {
+    const engine = market();
+    engine.hotFood.buy();
+    const old = engine.snapshot();
+    old.upgrades.beehives = 0;
+    old.shelves.honey = 0;
+    Object.assign(old.hotFood.chefs.grilledCorn, {
+      hired: true,
+      job: { dish: 'grilledCorn', quantity: 2, remainingMs: 100 },
+    });
+    const loaded = new GameEngine(validateSave(old)!);
+    expect(loaded.state.hotFood.chefs.grilledCorn.hired).toBe(true);
+    expect(loaded.state.unlockedProducts).not.toContain('honey');
+    loaded.hotFood.update(100);
+    expect(loaded.state.hotFood.chefs.grilledCorn.portions).toBe(2);
+    expect(loaded.state.hotFood.stock.grilledCorn).toBe(0);
+    for (let i = 0; i < 300; i++) loaded.hotFood.update(50);
+    expect(loaded.state.hotFood.stock.grilledCorn).toBe(2);
+    loaded.state.hotFood.stock.grilledCorn = 0;
+    for (let i = 0; i < 300; i++) loaded.hotFood.update(50);
+    expect(loaded.state.hotFood.chefs.grilledCorn.job).toBeNull();
+    expect(loaded.state.shelves.corn).toBe(12);
   });
 
   it('keeps the paid chef in their previously selected station and preserves the previous batch once', () => {

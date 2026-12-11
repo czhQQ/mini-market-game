@@ -35,6 +35,10 @@ export class HotFoodSystem {
     private readonly onBuild: () => void,
   ) {}
 
+  invalidateRoutes(): void {
+    this.chefRoutes.clear();
+  }
+
   buy(): boolean {
     if (
       this.state.hotFood.purchased ||
@@ -214,7 +218,7 @@ export class HotFoodSystem {
       return;
     }
 
-    if (!needed || !hotFoodDishUnlocked(this.state, dish)) {
+    if (!needed) {
       if (chef.phase === 'collecting') chef.phase = 'returning';
       return;
     }
@@ -224,6 +228,10 @@ export class HotFoodSystem {
     }
     if (chef.portions) {
       chef.phase = 'stocking';
+      return;
+    }
+    if (!hotFoodDishUnlocked(this.state, dish)) {
+      if (chef.phase === 'collecting') chef.phase = 'returning';
       return;
     }
 
@@ -236,25 +244,25 @@ export class HotFoodSystem {
       hotFood.pantryCorn -= fromPantry;
       chef.ingredients.corn += fromPantry;
     }
+    const batchSize = Math.min(2, needed);
     const quantity = Math.min(
-      2,
-      needed,
+      batchSize,
       ...recipe.map((id) => chef.ingredients[id] + this.state.shelves[id]),
     );
-    if (quantity <= 0) {
-      if (chef.phase === 'collecting') chef.phase = 'returning';
-      return;
-    }
-    const missing = recipe.find((id) => chef.ingredients[id] < quantity);
+    // Keep an ingredient gathered on its own trip even when the other shelf is empty.
+    const pickupTarget = quantity || batchSize;
+    const missing = recipe.find(
+      (id) => chef.ingredients[id] < pickupTarget && this.state.shelves[id] > 0,
+    );
     if (missing) {
       chef.phase = 'collecting';
       const pickup = shelfStandSpot(productById(missing)!, 65);
       if (this.walkChef(dish, pickup, deltaMs)) {
         chef.ingredients[missing] += this.inventory.takeFromShelf(
           missing,
-          quantity - chef.ingredients[missing],
+          pickupTarget - chef.ingredients[missing],
         );
-        if (recipe.every((id) => chef.ingredients[id] >= quantity)) chef.phase = 'returning';
+        if (recipe.every((id) => chef.ingredients[id] >= pickupTarget)) chef.phase = 'returning';
       }
       return;
     }
@@ -262,6 +270,7 @@ export class HotFoodSystem {
       chef.phase = 'returning';
       return;
     }
+    if (!quantity) return;
     for (const id of recipe) chef.ingredients[id] -= quantity;
     chef.job = { dish, quantity, remainingMs: hotFoodCookMs(this.state, dish) };
   }

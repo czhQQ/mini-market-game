@@ -62,6 +62,7 @@ interface PlotVisual {
   ready: WorldLabel;
   progress: Mesh;
   chicken?: Group;
+  bees?: Group[];
   stand: StandVisual;
 }
 interface ProductVisual {
@@ -189,7 +190,8 @@ export class StoreDisplays {
         unlocked ? '#ffffff' : '#59675e',
         unlocked ? this.stockBackground : '#f0f2e6',
       );
-      if (visual.farmSign) visual.farmSign.visible = areaOpen && !this.compactLabels;
+      if (visual.farmSign)
+        visual.farmSign.visible = areaOpen && (!this.compactLabels || product.id === 'honey');
       const owned = plotCount(state, product.id);
       visual.plots.forEach((plot, index) => {
         const active = index < owned;
@@ -215,6 +217,15 @@ export class StoreDisplays {
         plot.progress.scale.x = Math.max(0.003, Math.min(1, progress) * 0.35);
         plot.progress.position.x = -0.175 + Math.min(1, progress) * 0.175;
         if (plot.chicken) plot.chicken.rotation.y = Math.sin(time / 1500 + index * 2) * 0.5;
+        plot.bees?.forEach((bee, beeIndex) => {
+          const flight = time / 630 + beeIndex * Math.PI;
+          bee.position.set(
+            Math.cos(flight) * 0.35,
+            0.65 + Math.sin(2 * flight) * 0.07,
+            Math.sin(flight) * 0.19 - 0.05,
+          );
+          bee.rotation.y = flight;
+        });
       });
     });
     MACHINES.forEach((machine) => {
@@ -413,12 +424,13 @@ export class StoreDisplays {
         milk: 'DAIRY COWS',
         strawberry: 'STRAWBERRY BEDS',
         wheat: 'WHEAT FIELD',
+        honey: 'Beehive',
       };
       farmSign = new Group();
       farmSign.name = `farm-sign-${product.id}`;
       farmSign.position.copy(point(product.farm.x, product.farm.y - 72));
       this.scene.add(farmSign);
-      const signWidth = 1.6;
+      const signWidth = product.id === 'honey' ? 1.05 : 1.6;
       block(farmSign, 0, 0.51, 0, signWidth, 0.24, 0.055, C.green);
       block(farmSign, 0, 0.25, 0, 0.045, 0.42, 0.045, C.green);
       const farmTitle = label(
@@ -581,9 +593,11 @@ export class StoreDisplays {
     group.add(live);
     const size = product.id === 'carrot' ? 0.49 : product.id === 'milk' ? 0.88 : 0.74;
     block(live, 0, 0.075, 0, size, 0.15, 0.71, C.wood);
-    block(live, 0, 0.155, 0, size - 0.09, 0.035, 0.61, product.id === 'egg' ? 0xe4bd6c : C.soil);
+    const plotColor = product.id === 'honey' ? 0xa8cc8d : product.id === 'egg' ? 0xe4bd6c : C.soil;
+    block(live, 0, 0.155, 0, size - 0.09, 0.035, 0.61, plotColor);
     const products: Group[] = [];
     let chicken: Group | undefined;
+    let bees: Group[] | undefined;
     if (product.id === 'egg') {
       disc(live, 0, 0.19, 0.09, 0.2, 0.035, 0xc49b57);
       disc(live, 0, 0.215, 0.09, 0.15, 0.025, 0xf4d888);
@@ -597,6 +611,24 @@ export class StoreDisplays {
       chicken.position.set(0, 0.17, -0.08);
       chicken.scale.setScalar(0.72);
       live.add(chicken);
+    } else if (product.id === 'honey') {
+      for (const x of [-0.16, 0.16]) block(live, x, 0.224, -0.09, 0.07, 0.12, 0.32, 0x8c5e45);
+      for (const y of [0.33, 0.43, 0.53]) {
+        block(live, 0, y, -0.1, 0.43, 0.093, 0.32, 0xe3b361);
+        block(live, 0, y + 0.033, 0.065, 0.36, 0.017, 0.018, 0xf7d995);
+      }
+      block(live, 0, 0.594, -0.1, 0.52, 0.057, 0.39, 0x986545);
+      block(live, 0, 0.344, 0.071, 0.14, 0.032, 0.047, 0x6b4738);
+      block(live, 0, 0.305, 0.106, 0.21, 0.024, 0.098, 0xd0a469);
+      bees = [0, 1].map(() => {
+        const bee = new Group();
+        sphere(bee, 0, 0, 0, 0.031, 0xffce5c).scale.x *= 1.25;
+        sphere(bee, 0.008, 0, 0, 0.032, 0x63483b).scale.x *= 0.31;
+        for (const z of [-0.024, 0.024])
+          sphere(bee, -0.008, 0.023, z, 0.023, 0xf6eed5).scale.y *= 0.24;
+        live.add(bee);
+        return bee;
+      });
     } else if (!addMarketProp(live, 'plant_' + product.id)) {
       if (product.id === 'tomato' || product.id === 'coffee') {
         disc(live, 0, 0.43, 0, 0.025, 0.57, product.id === 'coffee' ? 0x8c6949 : 0x4d9343);
@@ -631,14 +663,16 @@ export class StoreDisplays {
       const produce = createProduce(product.id);
       produce.position.set(
         ((item % 3) - 1) * 0.14,
-        product.id === 'egg'
-          ? 0.29
-          : product.id === 'milk'
-            ? 0.35
-            : product.id === 'carrot'
-              ? 0.23
-              : 0.48 - Math.floor(item / 3) * 0.16,
-        0.1,
+        product.id === 'honey'
+          ? 0.27
+          : product.id === 'egg'
+            ? 0.29
+            : product.id === 'milk'
+              ? 0.35
+              : product.id === 'carrot'
+                ? 0.23
+                : 0.48 - Math.floor(item / 3) * 0.16,
+        product.id === 'honey' ? 0.21 : 0.1,
       );
       if (product.id === 'coffee') produce.scale.setScalar(0.85);
       if (product.id === 'milk') produce.scale.setScalar(0.75);
@@ -661,7 +695,7 @@ export class StoreDisplays {
     outline.position.y = 0.047;
     block(marker, 0, 0.052, 0, 0.2, 0.018, 0.045, 0x95b970, false);
     block(marker, 0, 0.052, 0, 0.045, 0.018, 0.2, 0x95b970, false);
-    return { group, live, marker, products, ready, progress, chicken, stand };
+    return { group, live, marker, products, ready, progress, chicken, bees, stand };
   }
 
   private createMachine(machine: MachineDefinition): void {
@@ -768,9 +802,10 @@ export class StoreDisplays {
   private createFarmYard(product: ProductDefinition): void {
     const floor = new Group();
     floor.name = 'farm-yard-' + product.id;
-    floor.position.copy(point(product.farm.x, product.farm.y + 55));
+    const hive = product.id === 'honey';
+    floor.position.copy(point(product.farm.x, product.farm.y + (hive ? 0 : 55)));
     this.scene.add(floor);
-    block(floor, 0, -0.014, 0, 3.85, 0.045, 2.35, 0xa8d887);
+    block(floor, 0, -0.014, 0, hive ? 1 : 3.85, 0.045, hive ? 1.17 : 2.35, 0xa8d887);
     this.yards.push({ floor, product });
   }
 }

@@ -57,6 +57,7 @@ test('management buys available level-30 upgrades with real costs and preserves 
     'expansion',
     'seafood',
     'corn',
+    'beehives',
     'inventory',
     'shelf',
     'carts',

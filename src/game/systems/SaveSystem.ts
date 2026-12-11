@@ -29,6 +29,7 @@ import type {
   DriveThroughOrder,
   DriveThroughState,
   GameState,
+  HotFoodDish,
   ItemCounts,
   KitchenJob,
   SaveRepository,
@@ -189,10 +190,13 @@ function restoreHotFood(raw: Record<string, unknown>, state: GameState): void {
     hotFood.carried[product] = integer(object(saved.carried)[product], 0, room);
   }
 
+  // An owned grill or a batch started before honey was introduced still belongs to the player.
+  const canRestoreDish = (dish: HotFoodDish) =>
+    dish === 'grilledCorn' || hotFoodDishUnlocked(state, dish);
   const readJob = (value: unknown, maxQuantity: number, canHold: boolean): KitchenJob | null => {
     const job = object(value);
     const dish = HOT_FOOD_MENU.find((id) => id === job.dish);
-    if (!dish || !hotFoodDishUnlocked(state, dish)) return null;
+    if (!dish || !canRestoreDish(dish)) return null;
     const quantity = integer(job.quantity, 0, maxQuantity);
     const remainingMs = number(job.remainingMs, 0, HOT_FOOD_DISHES[dish].cookMs);
     return quantity && (remainingMs || canHold) ? { dish, quantity, remainingMs } : null;
@@ -201,7 +205,7 @@ function restoreHotFood(raw: Record<string, unknown>, state: GameState): void {
     for (const dish of HOT_FOOD_MENU) {
       const rawChef = object(object(saved.chefs)[dish]);
       const chef = hotFood.chefs[dish];
-      chef.hired = rawChef.hired === true && hotFoodDishUnlocked(state, dish);
+      chef.hired = rawChef.hired === true && canRestoreDish(dish);
       chef.target = rawChef.target === 4 ? 4 : 2;
       if (!chef.hired) continue;
       const job = readJob(rawChef.job, 2, true);
@@ -221,8 +225,7 @@ function restoreHotFood(raw: Record<string, unknown>, state: GameState): void {
     const rawChef = object(saved.chef);
     if (rawChef.hired === true) {
       const dish =
-        HOT_FOOD_MENU.find((id) => id === rawChef.dish && hotFoodDishUnlocked(state, id)) ??
-        'grilledCorn';
+        HOT_FOOD_MENU.find((id) => id === rawChef.dish && canRestoreDish(id)) ?? 'grilledCorn';
       const chef = hotFood.chefs[dish];
       chef.hired = true;
       chef.target = rawChef.target === 4 ? 4 : 2;

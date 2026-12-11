@@ -16,6 +16,7 @@ export type ProductId =
   | 'jam'
   | 'bread'
   | 'carrotJuice'
+  | 'honey'
   | 'fish';
 export type MachineId = 'paste' | 'coffee' | 'dairy' | 'kettle' | 'oven' | 'press';
 export type UpgradeId =
@@ -45,6 +46,7 @@ export type UpgradeId =
   | 'jamKettle'
   | 'breadOven'
   | 'juicePress'
+  | 'beehives'
   | 'machineSpeed'
   | 'helpers'
   | 'helperCapacity'

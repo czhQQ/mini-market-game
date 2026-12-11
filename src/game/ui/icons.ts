@@ -38,6 +38,8 @@ export function productIcon(id: string): string {
     wheat:
       '<path d="M8 22 15 3" stroke="#997c36" stroke-width="2"/><g fill="#edc657"><ellipse cx="10" cy="15" rx="3" ry="5" transform="rotate(-35 10 15)"/><ellipse cx="15" cy="14" rx="3" ry="5" transform="rotate(46 15 14)"/><ellipse cx="11" cy="8" rx="2.5" ry="4.5" transform="rotate(-24 11 8)"/><ellipse cx="16" cy="6" rx="2.5" ry="4.5" transform="rotate(32 16 6)"/></g>',
     jam: '<rect x="4" y="6" width="16" height="16" rx="5" fill="#ab405f"/><rect x="4" y="3" width="16" height="5" rx="2" fill="#dcb783"/><rect x="6" y="11" width="12" height="7" rx="2" fill="#fff1ce"/><path d="M9 13q3-2 6 0-1 4-3 4t-3-4" fill="#c4485d"/>',
+    honey:
+      '<rect x="4" y="6" width="16" height="16" rx="4" fill="#e6a33b"/><rect x="5" y="3" width="14" height="5" rx="1.5" fill="#92542f"/><rect x="7" y="11" width="10" height="7" rx="2" fill="#ffebbe"/><path d="M12 12c1 1.4 2 2.3 2 3.3a2 2 0 0 1-4 0c0-1 1-1.9 2-3.3Z" fill="#d79932"/>',
     bread:
       '<path d="M2 15C2 8 7 4 14 5s10 7 8 12c-2 4-20 6-20-2Z" fill="#c9874c"/><path d="m7 9 3 4m3-6 3 4m2-3 2 3" stroke="#f6daa4" stroke-width="2" stroke-linecap="round"/>',
     carrotJuice:

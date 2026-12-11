@@ -21,14 +21,23 @@ export const HOT_FOOD = {
   batchSize: 4,
 } as const;
 
+export const HOT_FOOD_CORN_INGREDIENTS = ['corn', 'honey'] as const;
 export const HOT_FOOD_TOAST_INGREDIENTS = ['bread', 'cheese', 'tomatoPaste'] as const;
-export const HOT_FOOD_INGREDIENTS = ['corn', ...HOT_FOOD_TOAST_INGREDIENTS] as const;
+export const HOT_FOOD_INGREDIENTS = [
+  ...HOT_FOOD_CORN_INGREDIENTS,
+  ...HOT_FOOD_TOAST_INGREDIENTS,
+] as const;
 
 export const HOT_FOOD_DISHES: Record<
   HotFoodDish,
   { name: string; price: number; ingredients: readonly ProductId[]; cookMs: number }
 > = {
-  grilledCorn: { name: 'Grilled corn plate', price: 29, ingredients: ['corn'], cookMs: 6000 },
+  grilledCorn: {
+    name: 'Honey-grilled corn',
+    price: 55,
+    ingredients: HOT_FOOD_CORN_INGREDIENTS,
+    cookMs: 6000,
+  },
   tomatoCheeseToast: {
     name: 'Tomato cheese toast',
     price: 99,

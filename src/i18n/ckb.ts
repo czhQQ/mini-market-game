@@ -50,6 +50,10 @@ export const sorani: Record<string, string> = {
   'Jam jar': 'شووشەی مرەبا',
   'Strawberry jam': 'مرەبای فرێز',
   'jam jars': 'شووشە مرەبا',
+  Honey: 'هەنگوین',
+  Beehive: 'هەڵانەی هەنگ',
+  'Collect honey for the pantry shelf and the corn worktable':
+    'هەنگوین کۆبکەرەوە بۆ ڕەف و مێزی ئامادەکردنی گەنمەشامی',
   Wheat: 'گەنم',
   'Wheat field': 'کێڵگەی گەنم',
   'Bread oven': 'فڕنی نان',

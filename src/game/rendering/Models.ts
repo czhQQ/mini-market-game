@@ -270,6 +270,11 @@ export function createProduce(id: ProductId): Group {
     for (let i = 0; i < 3; i++)
       for (const side of [-1, 1])
         at(produce, ball(0.02, 0.026, 0.016, 0xeac352), side * 0.017, i * 0.032, 0);
+  } else if (id === 'honey') {
+    at(produce, roundedBox(0.135, 0.15, 0.115, 0.025, 0xe6a33b), 0, 0, 0);
+    at(produce, box(0.117, 0.041, 0.107, 0x92542f), 0, 0.086, 0);
+    at(produce, roundedBox(0.081, 0.062, 0.008, 0.012, 0xffebbe), 0, -0.014, 0.058);
+    at(produce, ball(0.019, 0.022, 0.006, 0xd79932), 0, -0.01, 0.064);
   } else if (id === 'jam' || id === 'carrotJuice') {
     const jar = id === 'jam';
     at(produce, tube(jar ? 0.069 : 0.05, 0.16, jar ? 0xa53a59 : 0xed9137), 0, 0, 0);
@@ -459,6 +464,7 @@ export function createCharacter(
   const group = new Group();
   group.name = `${kind}-character`;
   const body = new Group();
+  if (kind === 'chef') body.name = 'kitchen-chef-body';
   group.add(body);
 
   const torso = at(body, pill(0.09, 0.12, color), 0, 0.34, 0);

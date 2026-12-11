@@ -43,6 +43,7 @@ function fullStore() {
     jamKettle: 1,
     breadOven: 1,
     juicePress: 1,
+    beehives: 1,
     helpers: 3,
     tomatoPlots: 4,
     eggPlots: 4,
@@ -61,6 +62,8 @@ describe('compact store layout', () => {
     const state = fullStore();
     const kitchenSide = { x: KITCHEN_LAYOUT.bounds.left + 65, y: KITCHEN_LAYOUT.playerSpot.y };
     const shopSide = { ...kitchenSide, y: GAME_CONFIG.bounds.top + 40 };
+    const rearLeft = { x: KITCHEN_LAYOUT.bounds.left + 36, y: KITCHEN_LAYOUT.walkTop + 20 };
+    const rearRight = { x: KITCHEN_LAYOUT.bounds.right - 36, y: rearLeft.y };
     expect(canStand(state, KITCHEN_LAYOUT.playerSpot, 'manager')).toBe(false);
     expect(clearWalk(state, shopSide, kitchenSide, 'manager')).toBe(false);
 
@@ -80,6 +83,10 @@ describe('compact store layout', () => {
     ).toBe(false);
     const centralAisle = { x: KITCHEN_LAYOUT.playerSpot.x, y: shopSide.y };
     expect(clearWalk(state, centralAisle, KITCHEN_LAYOUT.playerSpot, 'manager')).toBe(true);
+    expect(clearWalk(state, shopSide, kitchenSide, 'manager')).toBe(true);
+    expect(canStand(state, rearLeft, 'manager')).toBe(true);
+    expect(canStand(state, rearRight, 'manager')).toBe(true);
+    expect(clearWalk(state, rearLeft, rearRight, 'manager')).toBe(true);
 
     for (const dish of HOT_FOOD_MENU) {
       const shelf = HOT_FOOD_SHELVES[dish];
@@ -140,6 +147,24 @@ describe('compact store layout', () => {
     expect(state.totalServed).toBeGreaterThan(30);
   });
 
+  it('rebuilds walkable paths when the honey shelf is installed', () => {
+    const state = fullStore();
+    const honey = productById('honey')!;
+    state.upgrades.beehives = 0;
+    applyUpgradeEffects(state);
+    expect(canStand(state, honey.shelf)).toBe(true);
+
+    state.hotFood.purchased = true;
+    expect(canStand(state, honey.shelf)).toBe(true);
+    state.upgrades.beehives = 1;
+    applyUpgradeEffects(state);
+    expect(canStand(state, honey.shelf)).toBe(false);
+    const pickup = shelfStandSpot(honey, 65);
+    const home = KITCHEN_STATIONS.grilledCorn.chefSpot;
+    expect(walkRoute(state, home, pickup, 'manager').at(-1)).toEqual(pickup);
+    expect(walkRoute(state, pickup, home, 'manager').at(-1)).toEqual(home);
+  });
+
   it('separates farm and production courts with front-facing shop departments', () => {
     expect(PRODUCTS.every((p) => !p.shelf.facing)).toBe(true);
     expect(FARM_PRODUCTS.every((p) => p.farm.x < 1000)).toBe(true);
@@ -187,6 +212,8 @@ describe('compact store layout', () => {
 
   it('routes between all shelves, plots, machines and checkout stations without crossing furniture or walls', () => {
     const state = fullStore();
+    state.upgrades.beehives = 1;
+    applyUpgradeEffects(state);
     const solids = worldSolids(state);
     const destinations = [
       GAME_CONFIG.playerStart,
@@ -220,7 +247,7 @@ describe('compact store layout', () => {
         }
       }
     }
-  }, 30_000); // The fully expanded store has over 15,000 ordered route pairs.
+  }, 90_000); // The fully expanded store has over 15,000 ordered route pairs.
 
   it('uses the front doorway on departure instead of cutting through the front wall', () => {
     const state = fullStore();

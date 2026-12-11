@@ -1,9 +1,16 @@
 import { Group, MeshStandardMaterial, Vector3 } from 'three';
+import type { Object3D } from 'three';
 import { HOT_FOOD } from '../../data/hotFood';
 import { HOT_FOOD_SHELVES, KITCHEN_LAYOUT, KITCHEN_STATIONS } from '../../data/kitchenLayout';
 import type { GameState, HotFoodDish } from '../../types';
 import { createCharacter, createProduce } from '../Models';
-import { cornFlipAmount, ovenDoorOpen, ovenTrayOut } from './kitchenMotion';
+import {
+  cornFlipAmount,
+  cornGlaze,
+  honeyBrushTip,
+  ovenDoorOpen,
+  ovenTrayOut,
+} from './kitchenMotion';
 import { block, disc, label, PALETTE as C, ring, sphere } from './WorldKit';
 
 const dark = 0x734334;
@@ -41,14 +48,46 @@ function createCornRack(parent: Group) {
   }
   const stalk = sphere(corn, -0.126, 0, 0, 1, 0x769650);
   stalk.scale.set(0.042, 0.02, 0.024);
+  const glaze = [0.087, 0.045, 0.002, -0.042, -0.085].map((x) =>
+    block(corn, x, 0.039, 0.006, 0.024, 0.007, 0.043, 0xe49a2c, false),
+  );
   rack.add(corn);
-  return (time: number, progress: number | null) => {
+
+  const brush = new Group();
+  brush.name = 'kitchen-honey-brush';
+  block(brush, 0, 0.102, 0, 0.027, 0.156, 0.026, 0x985529);
+  block(brush, 0, 0.038, 0, 0.056, 0.038, 0.037, 0xdbbb77);
+  for (const x of [-0.023, -0.008, 0.008, 0.023]) {
+    block(brush, x, 0.011, 0, 0.012, 0.025, 0.027, 0xf6b73e);
+  }
+  parent.add(brush);
+  const grip = new Vector3();
+  const brushAxis = new Vector3(0, 1, 0);
+  const manualGripOffset = new Vector3(0.071, 0.106, -0.085);
+  return (time: number, progress: number | null, brushHand?: Object3D) => {
     corn.visible = progress !== null;
     embers.emissiveIntensity = progress === null ? 0 : 0.5 + Math.sin(time / 103) * 0.16;
+    const tip = progress === null ? null : honeyBrushTip(progress);
+    brush.visible = tip !== null;
+    if (tip) {
+      brush.position.set(...tip);
+      if (brushHand) parent.worldToLocal(brushHand.getWorldPosition(grip));
+      else grip.copy(brush.position).add(manualGripOffset);
+      grip.sub(brush.position);
+      const length = grip.length();
+      if (length > 0) {
+        brush.quaternion.setFromUnitVectors(brushAxis, grip.multiplyScalar(1 / length));
+        brush.scale.y = length / 0.17;
+      }
+    }
     if (progress === null) return;
     const flip = cornFlipAmount(progress);
     corn.rotation.x = Math.PI * flip;
     corn.position.y = 0.19 + Math.sin(Math.PI * flip) * 0.105;
+    const coverage = cornGlaze(progress);
+    glaze.forEach((drop, index) => {
+      drop.visible = coverage > index / glaze.length;
+    });
   };
 }
 
@@ -129,6 +168,17 @@ export function createKitchenWorkbench(dish: HotFoodDish) {
     block(group, 0.34, 0.499, -0.04 + index * 0.24, 0.32, 0.004, 0.012, 0xc99160, false);
   if (cornTable) disc(group, 0.36, 0.496, 0.11, 0.128, 0.025, 0x688756);
   const animateAppliance = cornTable ? createCornRack(group) : createToastOven(group);
+  if (cornTable) {
+    const jar = new Group();
+    jar.name = 'kitchen-honey-jar';
+    jar.position.set(0.34, 0.472, -0.158);
+    disc(jar, 0, 0.06, 0, 0.065, 0.12, 0xc78335);
+    disc(jar, 0, 0.122, 0, 0.061, 0.024, 0xac6931);
+    disc(jar, 0, 0.136, 0, 0.049, 0.008, 0xf7b437);
+    block(jar, 0, 0.058, 0.062, 0.074, 0.049, 0.009, 0xffe8a7, false);
+    sphere(jar, 0, 0.058, 0.069, 0.015, 0xdd9b33);
+    group.add(jar);
+  }
 
   const food = cornTable
     ? (['corn', 'corn'] as const)
@@ -160,8 +210,8 @@ export function createKitchenWorkbench(dish: HotFoodDish) {
   group.add(finished.group);
   return {
     group,
-    update(time: number, progress: number | null, ready: number): void {
-      animateAppliance(time, progress);
+    update(time: number, progress: number | null, ready: number, brushHand?: Object3D): void {
+      animateAppliance(time, progress, brushHand);
       finished.update(dish, ready);
     },
   };
@@ -173,13 +223,14 @@ export function createKitchenChef(dish: HotFoodDish) {
   chef.group.name = `kitchen-chef:${dish}`;
   chef.setFacing(cornChef ? 0.07 : -0.07, 1);
   chef.setRegularApron(cornChef ? 0x537958 : 0x9b5e59);
-  disc(chef.group, 0, 0.718, 0.001, 0.128, 0.067, 0xf9f3e4);
+  const body = chef.group.getObjectByName('kitchen-chef-body') ?? chef.group;
+  disc(body, 0, 0.676, 0.001, 0.128, 0.067, 0xf9f3e4);
   for (const [x, z, radius] of [
     [0, -0.022, 0.091],
     [-0.076, 0.008, 0.068],
     [0.077, 0.009, 0.068],
   ])
-    sphere(chef.group, x, 0.779, z, radius, 0xfff8e8);
+    sphere(body, x, 0.737, z, radius, 0xfff8e8);
   const tongGrip = new Vector3();
   const tongDirection = new Vector3();
   const tongAxis = new Vector3(0, 1, 0);
@@ -222,8 +273,18 @@ export function createKitchenChef(dish: HotFoodDish) {
       chef.setKitchenHands?.(null);
       let tongLift: number | null = null;
       if (progress !== null && cornChef) {
-        const weight = Math.max(0, Math.min(1, (progress - 0.32) / 0.11, (0.72 - progress) / 0.11));
-        if (weight) {
+        const brush = honeyBrushTip(progress);
+        const weight = Math.max(
+          0,
+          Math.min(1, (progress - 0.402) / 0.055, (0.72 - progress) / 0.11),
+        );
+        if (brush) {
+          chef.setKitchenHands?.({
+            left: [brush[0] * 0.49 - 0.04, 0.57 + (brush[1] - 0.68) * 0.26, 0.24],
+            lean: 0.39,
+            weight: Math.min(1, (progress - 0.04) / 0.04),
+          });
+        } else if (weight) {
           const lift = Math.sin(Math.PI * cornFlipAmount(progress));
           chef.setKitchenHands?.({
             left: [-0.13 + lift * 0.028, 0.558 + lift * 0.07, 0.24 + lift * 0.036],
@@ -350,7 +411,7 @@ export function createHotFoodShelf(dish: HotFoodDish) {
     background: corn ? '#4e644e' : '#814c41',
     border: false,
   });
-  title.object.position.set(0, 0.78, 0.064);
+  title.object.position.set(0, 1.05, 0.064);
   const stock = label(group, '', 0.59, 0.21, {
     id: `hot-food:stock:${dish}`,
     kind: 'status',
@@ -359,7 +420,7 @@ export function createHotFoodShelf(dish: HotFoodDish) {
     background: '#fff1d3',
     border: false,
   });
-  stock.object.position.set(0, 0.28, depth / 2 + 0.12);
+  stock.object.position.set(corn ? 0.34 : -0.34, 0.36, depth / 2 + 0.12);
   const stand = ring(group, 0.17, C.gold, 0.028);
   stand.position.x = (shelf.stockSpot.x - shelf.position.x) / 100;
   stand.position.z = (shelf.stockSpot.y - shelf.position.y) / 100;

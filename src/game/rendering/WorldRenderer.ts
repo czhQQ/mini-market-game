@@ -1136,7 +1136,10 @@ export class WorldRenderer {
   private updateKitchen(state: GameState, time: number): void {
     const open = state.hotFood.purchased;
     this.closedRear.visible = !open;
-    this.brandFrame.position.z = toWorld({ x: 1100, y: open ? -129 : 137 }).z;
+    this.brandFrame.position.z = toWorld({
+      x: KITCHEN_LAYOUT.playerSpot.x,
+      y: open ? KITCHEN_LAYOUT.bounds.top + 16 : 137,
+    }).z;
     if (open) this.kitchen ??= this.drawKitchen();
     const kitchen = this.kitchen;
     if (!kitchen) return;
@@ -1148,9 +1151,16 @@ export class WorldRenderer {
       const chefProgress = kitchenCookingProgress(state, dish, 'chef');
       const ready =
         state.hotFood.ready[dish] + (dish === 'grilledCorn' ? state.hotFood.reserveCorn : 0);
-      bench.update(time, chefProgress ?? kitchenCookingProgress(state, dish, 'player'), ready);
       chef.group.position.copy(toWorld(staff.position));
       chef.update(time, staff, chefProgress);
+      bench.update(
+        time,
+        chefProgress ?? kitchenCookingProgress(state, dish, 'player'),
+        ready,
+        chefProgress !== null && dish === 'grilledCorn'
+          ? chef.group.getObjectByName('KitchenHandL')
+          : undefined,
+      );
     }
   }
 

@@ -105,6 +105,10 @@ export const managementCopy: Record<string, string> = {
     'بۆ دروستکردنی مێزەکە، گەنمەشامی برژاو، قوتووی تەماتە، نان و پەنیر بکەرەوە.',
   'Take for hot food': 'پێکهاتە بۆ خواردنی گەرم وەربگرە',
   'Grilled corn plate': 'دەوری گەنمەشامی برژاو',
+  'Honey-grilled corn': 'گەنمەشامی برژاو بە هەنگوین',
+  'Unlock the beehive to make honey-grilled corn.':
+    'شانە هەنگ بکەرەوە بۆ دروستکردنی گەنمەشامی برژاو بە هەنگوین.',
+  'Brushing honey': 'هەنگوین دەدات بە گەنمەشامییەکە',
   'Tomato cheese toast': 'نانی برژاو بە تەماتە و پەنیر',
   'Find shelf': 'ڕەف نیشانە بکە',
   'At counter': 'لەسەر مێز',

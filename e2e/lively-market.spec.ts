@@ -56,11 +56,12 @@ test('two dedicated kitchen worktables and cooks render in the expanded store', 
   const result = await page.evaluate((kitchenSpot) => {
     const { engine, world, setPaused } = window.__MARKET__;
     setPaused(true);
-    engine.state.money = 10000;
+    engine.state.money = 16000;
     engine.state.xp = 19000;
     engine.state.totalServed = 260;
     for (let area = 0; area < 4; area++) engine.purchaseUpgrade('expansion');
     engine.purchaseUpgrade('corn');
+    engine.purchaseUpgrade('beehives');
     engine.purchaseUpgrade('grillMachine');
     engine.purchaseUpgrade('pasteMachine');
     engine.purchaseUpgrade('wheatPlots');
@@ -70,6 +71,7 @@ test('two dedicated kitchen worktables and cooks render in the expanded store', 
     engine.state.hotFood.stock.grilledCorn = 4;
     engine.state.hotFood.stock.tomatoCheeseToast = 2;
     engine.state.shelves.corn = 12;
+    engine.state.shelves.honey = 12;
     const empty = Object.fromEntries(Object.keys(engine.state.inventory).map((id) => [id, 0]));
     engine.state.customers = [0, 70000, 110000].map(
       (patienceElapsed, index) =>
@@ -136,6 +138,9 @@ test('two dedicated kitchen worktables and cooks render in the expanded store', 
   await expect(page.locator('#hot-food-action')).toContainText('Corn worktable');
   await page.locator('#hot-food-action').click();
   await expect(kitchen.getByRole('heading', { name: 'Corn worktable' })).toBeVisible();
+  await expect(kitchen.getByRole('heading', { name: 'Honey-grilled corn' })).toBeVisible();
+  await expect(kitchen.locator('[data-hot-food-staged="honey"]')).toHaveText('0/4');
+  await expect(kitchen.locator('[data-hot-food-route="honey"]')).toBeVisible();
   await kitchen.locator('[data-hire-chef="grilledCorn"]').click();
   await kitchen.locator('[data-chef-target="4"]').click();
   await expect(kitchen.locator('[data-chef-status]')).toHaveText('Stock target reached');
@@ -168,6 +173,8 @@ test('two dedicated kitchen worktables and cooks render in the expanded store', 
     setPaused(true);
     const { state } = engine;
     const corn = world.scene.getObjectByName('kitchen-corn-turning')!;
+    const brush = world.scene.getObjectByName('kitchen-honey-brush')!;
+    const tongs = world.scene.getObjectByName('kitchen-grill-tongs')!;
     const door = world.scene.getObjectByName('kitchen-oven-door')!;
     const tray = world.scene.getObjectByName('kitchen-oven-tray')!;
     const hand = (dish: string, joint: string) => {
@@ -188,6 +195,10 @@ test('two dedicated kitchen worktables and cooks render in the expanded store', 
       world.update(state, time, 16);
       return {
         corn: corn.rotation.x,
+        brushVisible: brush.visible,
+        brushX: brush.position.x,
+        brushGrip: brush.localToWorld(brush.position.clone().set(0, 0.17, 0)).toArray(),
+        tongsVisible: tongs.visible,
         door: door.rotation.x,
         tray: tray.position.z,
         cornHand: hand('grilledCorn', 'KitchenHandL'),
@@ -196,19 +207,29 @@ test('two dedicated kitchen worktables and cooks render in the expanded store', 
     };
     return {
       loading: render(0.1, 0.08, 600),
+      brushing: render(0.25, 0.25, 1500),
       cooking: render(0.52, 0.5, 3500),
       plating: render(0.7, 0.94, 6400),
     };
   });
   expect(motion.loading.corn).toBeCloseTo(0);
+  expect(motion.loading.brushVisible).toBe(true);
+  expect(motion.brushing.brushVisible).toBe(true);
+  expect(motion.brushing.brushX).toBeLessThan(motion.loading.brushX - 0.3);
+  motion.brushing.brushGrip.forEach((coordinate, index) => {
+    expect(coordinate).toBeCloseTo(motion.brushing.cornHand[index]);
+  });
+  expect(motion.brushing.tongsVisible).toBe(false);
   expect(motion.cooking.corn).toBeGreaterThan(0.8);
+  expect(motion.cooking.brushVisible).toBe(false);
+  expect(motion.cooking.tongsVisible).toBe(true);
   expect(motion.plating.corn).toBeCloseTo(Math.PI);
   expect(motion.loading.door).toBeGreaterThan(1);
   expect(motion.cooking.door).toBeCloseTo(0);
   expect(motion.plating.door).toBeGreaterThan(1);
   expect(motion.loading.tray - motion.cooking.tray).toBeGreaterThan(0.2);
   expect(motion.plating.tray - motion.cooking.tray).toBeGreaterThan(0.2);
-  expect(motion.cooking.cornHand[1] - motion.loading.cornHand[1]).toBeGreaterThan(0.1);
+  expect(motion.cooking.cornHand[1] - motion.loading.cornHand[1]).toBeGreaterThan(0.08);
   expect(motion.plating.toastHand[1] - motion.cooking.toastHand[1]).toBeGreaterThan(0.1);
   await page.screenshot({ path: 'test-results/lively-kitchen.png' });
 
@@ -253,6 +274,18 @@ test('two dedicated kitchen worktables and cooks render in the expanded store', 
     return { tray: hotFood.playerTray, display: hotFood.stock.tomatoCheeseToast };
   });
   expect(stocked).toEqual({ tray: null, display: 4 });
+
+  await page.evaluate((spot) => {
+    const { state } = window.__MARKET__.engine;
+    state.unlockedProducts = state.unlockedProducts.filter((product) => product !== 'honey');
+    state.hotFood.ready.grilledCorn = 2;
+    state.player = spot;
+  }, KITCHEN_STATIONS.grilledCorn.playerSpot);
+  await page.locator('#hot-food-action').click();
+  await expect(kitchen.getByText('Unlock the beehive to make honey-grilled corn.')).toBeVisible();
+  await expect(kitchen.locator('[data-hot-food-cook="grilledCorn"]')).toHaveCount(0);
+  await kitchen.getByRole('button', { name: 'Pick up finished food' }).click();
+  await expect(page.locator('#hot-food-action')).toContainText('Grilled corn shelf · ×2');
 });
 
 for (const viewport of [

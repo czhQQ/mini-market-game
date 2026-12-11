@@ -2,12 +2,12 @@ import { GAME_CONFIG } from './gameConfig';
 import type { GameState, HotFoodDish, Vec2 } from '../types';
 
 export const KITCHEN_LAYOUT = {
-  bounds: { left: 900, right: 1300, top: -145, bottom: 130 },
+  bounds: { left: 830, right: 1370, top: -195, bottom: 130 },
   counter: { x: 1100, y: 110 },
   playerSpot: { x: 1100, y: 45 },
   prepHalfWidth: 58,
   prepHalfDepth: 27,
-  walkTop: -125,
+  walkTop: -175,
 } as const;
 
 export const KITCHEN_STATIONS = {

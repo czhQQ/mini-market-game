@@ -83,6 +83,7 @@ function establishStore(marketing: number, speed: number, capacity: number): Gam
   const levels: Partial<Record<UpgradeId, number>> = {
     expansion: 4,
     corn: 1,
+    beehives: 1,
     tomatoPlots: 4,
     eggPlots: 4,
     cornPlots: 4,

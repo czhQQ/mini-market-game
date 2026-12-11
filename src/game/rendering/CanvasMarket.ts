@@ -38,6 +38,8 @@ import { itemCount, uncommittedItems } from '../systems/InventorySystem';
 import { cartRackCenter, cartRackLayout, cartRackOffset } from './world/CartParking';
 import {
   cornFlipAmount,
+  cornGlaze,
+  honeyBrushTip,
   kitchenCookingProgress,
   ovenDoorOpen,
   ovenTrayOut,
@@ -59,6 +61,7 @@ const produce: Record<ProductId, string> = {
   wheat: '🌾',
   bread: '🍞',
   carrotJuice: '🧃',
+  honey: '🍯',
   fish: '🐟',
 };
 const tint = (n: number) => '#' + n.toString(16).padStart(6, '0');
@@ -373,10 +376,26 @@ export class CanvasMarket {
         this.drawKitchenCornRack(center, progress, time);
         this.circle({ x: center.x + 33, y: center.y + 8 }, 14, '#688756');
         this.text({ x: center.x + 33, y: center.y + 8 }, '🌽', 16, '#5b3c2b');
-        if (staffProgress !== null && staffProgress > 0.34 && staffProgress < 0.7) {
-          const chefSpot = staff.position;
+        this.text({ x: center.x + 34, y: center.y - 16 }, '🍯', 17, '#a46b21');
+        const brush = progress === null ? null : honeyBrushTip(progress);
+        if (brush) {
+          const tip = { x: center.x + brush[0] * 100, y: center.y + brush[2] * 100 };
+          const hand =
+            staffProgress === null
+              ? { x: tip.x - 8, y: tip.y - 17 }
+              : {
+                  x: staff.position.x - 9 + brush[0] * 37,
+                  y: staff.position.y + 20 + (brush[1] - 0.68) * 35,
+                };
+          this.line(hand, tip, '#995b2f', 4);
+          this.circle(tip, 4.1, '#f4b536');
+          if (staffProgress !== null) this.circle(hand, 4, '#e4b38b');
+        } else if (staffProgress !== null && staffProgress > 0.405 && staffProgress < 0.7) {
           const turn = cornFlipAmount(staffProgress);
-          const hand = { x: chefSpot.x - 11, y: chefSpot.y + 17 + 11 * Math.sin(turn * Math.PI) };
+          const hand = {
+            x: staff.position.x - 11,
+            y: staff.position.y + 17 + 11 * Math.sin(turn * Math.PI),
+          };
           this.line(hand, { x: center.x - 14, y: center.y - 11 }, '#aeb8ad', 4);
           this.circle(hand, 4, '#e4b38b');
         }
@@ -446,16 +465,17 @@ export class CanvasMarket {
     }
     if (progress === null) return;
     const angle = cornFlipAmount(progress) * Math.PI;
+    const glazed = cornGlaze(progress);
     const width = 3 + 5.5 * Math.abs(Math.cos(angle));
     c.save();
     c.translate(x, y - 4 - Math.sin(angle) * 5);
     c.rotate(-0.2);
-    c.fillStyle = angle > Math.PI / 2 ? '#efb744' : '#ffcf57';
+    c.fillStyle = angle > Math.PI / 2 ? '#efb744' : glazed > 0.5 ? '#edaa33' : '#ffcf57';
     c.beginPath();
     c.ellipse(0, 0, 17, width, 0, 0, Math.PI * 2);
     c.fill();
     for (const bar of [-8, -2, 4, 10]) {
-      c.fillStyle = angle > Math.PI / 2 ? '#855032' : '#fff08c';
+      c.fillStyle = angle > Math.PI / 2 ? '#855032' : glazed > 0.5 ? '#ffdf75' : '#fff08c';
       c.fillRect(bar, -width * 0.43, 2, width * 0.86);
     }
     c.restore();
@@ -698,12 +718,22 @@ export class CanvasMarket {
       }
       for (let n = 0; n < plotCount(state, product.id); n++) {
         const p = plotPosition(product.id, n);
+        const plot = state.farms[product.id].plots[n];
+        const ready = plot?.ready ?? 0;
+        const hive = product.id === 'honey';
         this.station(
           p,
-          produce[product.id],
-          String(state.farms[product.id].plots[n]?.ready || 0),
-          '#d7b082',
+          hive ? '🐝' : produce[product.id],
+          hive ? `${t('Beehive')} ${ready}` : String(ready),
+          hive ? '#f2d38d' : '#d7b082',
         );
+        if (hive) {
+          const progress =
+            ready >= G.farmCapacity ? 1 : (plot?.elapsed ?? 0) / product.productionTime;
+          const bar = { x: p.x - 19, y: p.y + 27 };
+          this.line(bar, { x: bar.x + 38, y: bar.y }, '#fff0c2', 5);
+          this.line(bar, { x: bar.x + progress * 38, y: bar.y }, '#6d8a50', 4);
+        }
         this.spot(farmStandSpot(product.id, n));
       }
     }

@@ -14,6 +14,7 @@ import { productById } from '../data/products';
 import { upgradeAvailable, upgradeById, upgradeCost } from '../data/upgrades';
 import { itemCount } from '../systems/InventorySystem';
 import type { GameState, HotFoodDish, ProductId } from '../types';
+import { honeyBrushTip, kitchenCookingProgress } from '../rendering/world/kitchenMotion';
 import { icon, productIcon } from './icons';
 
 export function hotFoodOverview(state: GameState): string {
@@ -69,31 +70,31 @@ function dishSection(state: GameState, dish: HotFoodDish, atStation: boolean): s
   const batch = HOT_FOOD.batchSize;
   const dishIcon = dish === 'grilledCorn' ? 'grilledCorn' : 'bread';
   const unlocked = hotFoodDishUnlocked(state, dish);
+  const unlockHint = unlocked
+    ? ''
+    : dish === 'grilledCorn'
+      ? '<p>Unlock the beehive to make honey-grilled corn.</p>'
+      : '<p>Unlock tomato cans, bread, and cheese to cook this dish.</p>';
+  const preparation =
+    atStation && unlocked
+      ? `<button type="button" data-hot-food-stage="${dish}" class="secondary-button">Set ingredients aside</button>
+       <button type="button" data-hot-food-cook="${dish}" class="primary-button">Cook one batch</button>`
+      : '';
+  const mainAction = atStation
+    ? `<button type="button" data-hot-food-pack="${dish}" class="primary-button" hidden>Pick up finished food</button>`
+    : `<button type="button" class="secondary-button" data-find-worktable="${dish}">Find worktable</button>`;
   return `<section class="hot-food-dish" data-kitchen-dish="${dish}" aria-labelledby="hot-food-${dish}-title">
     <header><h3 id="hot-food-${dish}-title">${productIcon(dishIcon)} <span>${atStation ? recipe.name : KITCHEN_STATIONS[dish].label}</span></h3><strong>$${recipe.price}</strong></header>
     <p class="hot-food-stock"><span>On display</span> <b data-hot-food-stock></b><span class="hot-food-batch"><span>Sold</span> <b data-hot-food-sold></b></span>${atStation ? `<span class="hot-food-batch"><span>Per batch</span> <b>${batch}</b></span>` : ''}</p>
-    ${
-      unlocked
-        ? `${
-            atStation
-              ? `<ul class="hot-food-ingredients">${recipe.ingredients.map((product) => ingredientRow(product, batch)).join('')}</ul>
-    ${dish === 'grilledCorn' ? '<p class="hot-food-stock" id="hot-food-corn-reserves" hidden><span>Kitchen reserves</span> <b data-pantry-corn></b> <span>Corn</span> · <b data-reserve-corn></b> <span>Grilled corn</span></p>' : ''}
-    <p data-hot-food-cooking role="timer" hidden><span>${dish === 'grilledCorn' ? 'Grilling corn' : 'Cooking toast'}</span> <b></b></p>`
-              : ''
-          }
-      <p data-hot-food-ready hidden><span>Ready to carry</span> <b></b></p>
-      <div class="hot-food-actions kitchen-dish-actions">
-      ${
-        atStation
-          ? `
-      <button type="button" data-hot-food-stage="${dish}" class="secondary-button">Set ingredients aside</button>
-      <button type="button" data-hot-food-cook="${dish}" class="primary-button">Cook one batch</button>
-      <button type="button" data-hot-food-pack="${dish}" class="primary-button" hidden>Pick up finished food</button>`
-          : `<button type="button" class="secondary-button" data-find-worktable="${dish}">Find worktable</button>`
-      }
-    </div>`
-        : '<p>Unlock tomato cans, bread, and cheese to cook this dish.</p>'
-    }
+    ${unlockHint}
+    ${atStation && unlocked ? `<ul class="hot-food-ingredients">${recipe.ingredients.map((product) => ingredientRow(product, batch)).join('')}</ul>` : ''}
+    ${atStation && dish === 'grilledCorn' ? '<p class="hot-food-stock" id="hot-food-corn-reserves" hidden><span>Kitchen reserves</span> <b data-pantry-corn></b> <span>Corn</span> · <b data-reserve-corn></b> <span>Grilled corn</span></p>' : ''}
+    ${atStation ? '<p data-hot-food-cooking role="timer" hidden><span></span> <b></b></p>' : ''}
+    <p data-hot-food-ready hidden><span>Ready to carry</span> <b></b></p>
+    <div class="hot-food-actions kitchen-dish-actions">
+      ${preparation}
+      ${mainAction}
+    </div>
   </section>`;
 }
 
@@ -129,9 +130,11 @@ function refreshChef(root: HTMLElement, state: GameState, dish: HotFoodDish): vo
   if (!chef.hired) return;
 
   const shortage = hotFoodChefShortage(state, dish);
+  const progress = kitchenCookingProgress(state, dish, 'chef');
+  const brushing = dish === 'grilledCorn' && progress !== null && honeyBrushTip(progress);
   const label =
     chef.job && chef.job.remainingMs > 0
-      ? `${t('Chef is cooking')} · ${t(`${Math.ceil(chef.job.remainingMs / 1000)}s`)}`
+      ? `${t(brushing ? 'Brushing honey' : 'Chef is cooking')} · ${t(`${Math.ceil(chef.job.remainingMs / 1000)}s`)}`
       : chef.phase === 'collecting'
         ? t('Chef is collecting ingredients')
         : chef.phase === 'returning' && itemCount(chef.ingredients)
@@ -162,8 +165,6 @@ export function refreshHotFoodCounter(
     if (!card) continue;
     set(card, '[data-hot-food-stock]', `${stock[dish]}/${HOT_FOOD.capacity}`);
     set(card, '[data-hot-food-sold]', sold[dish]);
-    if (!hotFoodDishUnlocked(state, dish)) continue;
-
     const readyPortions = ready[dish] + (dish === 'grilledCorn' ? reserveCorn : 0);
     const finished = card.querySelector<HTMLElement>('[data-hot-food-ready]')!;
     finished.hidden = readyPortions === 0;
@@ -173,16 +174,32 @@ export function refreshHotFoodCounter(
     const pack = card.querySelector<HTMLButtonElement>('[data-hot-food-pack]')!;
     pack.hidden = readyPortions === 0;
     pack.disabled = Boolean(playerTray);
+    const unlocked = hotFoodDishUnlocked(state, dish);
+    const activeJob = manualJob?.dish === dish ? manualJob : null;
+    const cooking = card.querySelector<HTMLElement>('[data-hot-food-cooking]')!;
+    cooking.hidden = !activeJob;
+    if (activeJob) {
+      const progress = kitchenCookingProgress(state, dish, 'player');
+      set(
+        cooking,
+        'span',
+        t(
+          dish === 'tomatoCheeseToast'
+            ? 'Cooking toast'
+            : unlocked && progress !== null && honeyBrushTip(progress)
+              ? 'Brushing honey'
+              : 'Grilling corn',
+        ),
+      );
+      set(cooking, 'b', t(`${Math.ceil(activeJob.remainingMs / 1000)}s`));
+    }
+    if (!unlocked) continue;
     const recipe = HOT_FOOD_DISHES[dish];
     const batch = HOT_FOOD.batchSize;
     for (const product of recipe.ingredients) {
       set(card, `[data-hot-food-basket="${product}"]`, hotFoodBasketCount(state, product));
       set(card, `[data-hot-food-staged="${product}"]`, `${staged[product]}/${batch}`);
     }
-    const activeJob = manualJob?.dish === dish ? manualJob : null;
-    const cooking = card.querySelector<HTMLElement>('[data-hot-food-cooking]')!;
-    cooking.hidden = !activeJob;
-    if (activeJob) set(cooking, 'b', t(`${Math.ceil(activeJob.remainingMs / 1000)}s`));
     const stage = card.querySelector<HTMLButtonElement>('[data-hot-food-stage]')!;
     const cook = card.querySelector<HTMLButtonElement>('[data-hot-food-cook]')!;
     stage.disabled = !recipe.ingredients.some(
