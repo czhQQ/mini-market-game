@@ -1,5 +1,6 @@
 import {
   AVA_DISPLAY_COST,
+  avaBasketCount,
   avaHandoffUnlocked,
   avaOrderById,
   avaRecoverableCount,
@@ -36,7 +37,7 @@ function reservedGoods(state: GameState, order: AvaOrder, showBasket: boolean): 
         ${productIcon(product)}
         <span class="ava-good-copy"><strong>${name}</strong>${
           showBasket
-            ? `<small><span>Basket</span> <span data-ava-basket="${product}">${state.inventory[product]}</span></small>`
+            ? `<small><span>Basket</span> <span data-ava-basket="${product}">${avaBasketCount(state, product)}</span></small>`
             : ''
         }</span>
         <span class="ava-good-count${stored >= quantity ? ' is-complete' : ''}"><strong data-ava-reserved="${product}">${stored}/${quantity}</strong><small>Unloaded</small></span>
@@ -204,7 +205,7 @@ export function refreshAvaOrdersPanel(root: HTMLElement, state: GameState): void
     }
     root
       .querySelectorAll<HTMLElement>('[data-ava-basket]')
-      .forEach((node) => setText(node, state.inventory[node.dataset.avaBasket as ProductId]));
+      .forEach((node) => setText(node, avaBasketCount(state, node.dataset.avaBasket as ProductId)));
   }
   const comboButton = root.querySelector<HTMLButtonElement>('#ava-buy-combo');
   if (comboButton) comboButton.disabled = !canBuyComboDisplay(state);

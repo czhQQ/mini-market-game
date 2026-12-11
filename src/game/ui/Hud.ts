@@ -11,6 +11,7 @@ import {
   avaShelfPickup,
 } from '../data/avaOrders';
 import { atFishBank, fisheryUnlocked } from '../data/fishery';
+import { atHotFoodCounter, hotFoodShelfPickup } from '../data/hotFood';
 import { OFFICE, nearVaultDoor } from '../data/office';
 import { CASH_POINTS, uncollectedCash } from '../data/cashPoints';
 import { playerLevel, xpForLevel } from '../data/upgrades';
@@ -32,6 +33,8 @@ export interface HudActions {
   staff(): void;
   avaHandoff(): void;
   avaShelfPickup(product: ProductId): void;
+  hotFoodCounter(): void;
+  hotFoodPickup(product: ProductId): void;
   fisherySupplies(): void;
   marketRhythm(): void;
 }
@@ -51,6 +54,8 @@ export class Hud {
   private avaHandoffButton: HTMLButtonElement;
   private avaShelfButton: HTMLButtonElement;
   private avaShelfPickupProduct?: ProductId;
+  private hotFoodButton: HTMLButtonElement;
+  private hotFoodPickupProduct?: ProductId;
   private fisherySupplyButton: HTMLButtonElement;
   private marketRhythmButton: HTMLButtonElement;
   private levelLabel: HTMLElement;
@@ -74,6 +79,7 @@ export class Hud {
               <span id="cash-ready" class="cash-ready" hidden></span>
               <button class="manage-button ava-handoff-button" id="ava-handoff-button" type="button" aria-haspopup="dialog" aria-controls="ava-handoff-dialog" hidden>${icon('basket', 17)} <span data-ava-notice-label>Delivery table</span><strong data-ava-notice-clock hidden></strong></button>
               <button class="manage-button ava-shelf-button" id="ava-shelf-button" type="button" hidden>${icon('shelf', 17)} <span></span></button>
+              <button class="manage-button hot-food-button" id="hot-food-action" type="button" hidden>${icon('machine', 17)} <span></span></button>
               <button class="manage-button fishery-supply-button" id="fishery-supply-button" aria-haspopup="dialog" aria-controls="fishery-supply-dialog" hidden>${icon('basket', 17)} <span>Fishery supplies</span></button>
             </div>
             <div class="hud-right">
@@ -107,6 +113,7 @@ export class Hud {
       <dialog id="management-dialog" class="game-dialog management-dialog" aria-label="Manage market"></dialog>
       <dialog id="ava-handoff-dialog" class="game-dialog ava-handoff-dialog" aria-labelledby="ava-handoff-title"></dialog>
       <dialog id="fishery-supply-dialog" class="game-dialog fishery-supply-dialog" aria-labelledby="fishery-title"></dialog>
+      <dialog id="hot-food-dialog" class="game-dialog hot-food-dialog" aria-labelledby="hot-food-title"></dialog>
       <div class="sr-only" id="announcements" aria-live="polite" role="status"></div>
     `);
     this.money = root.querySelector('#money-value')!;
@@ -120,6 +127,7 @@ export class Hud {
     this.manageButton = root.querySelector('#manage-button')!;
     this.avaHandoffButton = root.querySelector('#ava-handoff-button')!;
     this.avaShelfButton = root.querySelector('#ava-shelf-button')!;
+    this.hotFoodButton = root.querySelector('#hot-food-action')!;
     this.fisherySupplyButton = root.querySelector('#fishery-supply-button')!;
     this.marketRhythmButton = root.querySelector('#market-rhythm-notice')!;
     this.levelLabel = root.querySelector('#player-level')!;
@@ -137,6 +145,10 @@ export class Hud {
     this.avaHandoffButton.addEventListener('click', actions.avaHandoff);
     this.avaShelfButton.addEventListener('click', () => {
       if (this.avaShelfPickupProduct) actions.avaShelfPickup(this.avaShelfPickupProduct);
+    });
+    this.hotFoodButton.addEventListener('click', () => {
+      if (this.hotFoodPickupProduct) actions.hotFoodPickup(this.hotFoodPickupProduct);
+      else actions.hotFoodCounter();
     });
     this.fisherySupplyButton.addEventListener('click', actions.fisherySupplies);
     this.marketRhythmButton.addEventListener('click', actions.marketRhythm);
@@ -203,6 +215,36 @@ export class Hud {
       const label = `${t('Pick up for Ava')} · ${t(productById(pickup.product)!.name)} ×${pickup.quantity}`;
       const text = this.avaShelfButton.querySelector('span')!;
       if (text.textContent !== label) text.textContent = label;
+    }
+    const byCounter = onShopFloor && atHotFoodCounter(state);
+    const ingredient =
+      onShopFloor && !byCounter && state.hotFood.purchased
+        ? hotFoodShelfPickup(state, state.inventoryCapacity - itemCount(state.inventory))
+        : null;
+    this.hotFoodPickupProduct = ingredient?.product;
+    this.hotFoodButton.hidden = !byCounter && !ingredient;
+    if (byCounter || ingredient) {
+      const label = ingredient
+        ? `${t('Take for hot food')} · ${t(productById(ingredient.product)!.name)} ×${ingredient.quantity}`
+        : t('Hot food counter');
+      const { toastRemainingMs, toastReady } = state.hotFood;
+      const status = byCounter
+        ? toastRemainingMs > 0
+          ? t(`${Math.ceil(toastRemainingMs / 1000)}s`)
+          : toastReady > 0
+            ? t('Ready to plate')
+            : ''
+        : '';
+      const text = this.hotFoodButton.querySelector('span')!;
+      const display = status ? `${label} · ${status}` : label;
+      if (text.textContent !== display) text.textContent = display;
+      if (byCounter && this.hotFoodButton.getAttribute('aria-controls') !== 'hot-food-dialog') {
+        this.hotFoodButton.setAttribute('aria-haspopup', 'dialog');
+        this.hotFoodButton.setAttribute('aria-controls', 'hot-food-dialog');
+      } else if (!byCounter && this.hotFoodButton.hasAttribute('aria-controls')) {
+        this.hotFoodButton.removeAttribute('aria-haspopup');
+        this.hotFoodButton.removeAttribute('aria-controls');
+      }
     }
     this.fisherySupplyButton.hidden = !onShopFloor || !fisheryUnlocked(state) || !atFishBank(state);
     if (this.mobileGuidance) {

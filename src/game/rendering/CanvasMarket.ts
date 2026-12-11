@@ -12,6 +12,7 @@ import { BREAKFAST_COMBO, breakfastComboStock } from '../data/comboDisplay';
 import { availableCartCount } from '../data/carts';
 import { FISH_BANK, FISH_BATCH_SIZE, FISH_POND, FISH_TANK, fisheryUnlocked } from '../data/fishery';
 import { GAME_CONFIG as G } from '../data/gameConfig';
+import { HOT_FOOD } from '../data/hotFood';
 import { MACHINES } from '../data/machines';
 import { OFFICE, OFFICE_ROOMS, OFFICE_WALLS, OFFICE_FURNITURE } from '../data/office';
 import { plotCount, plotPosition, productById, PRODUCTS, shelfBuilt } from '../data/products';
@@ -302,6 +303,25 @@ export class CanvasMarket {
     this.text({ x, y: y - 49 }, t('Combo display'), 17, '#86502b');
     this.text({ x, y: y + 29 }, `×${count} · $${BREAKFAST_COMBO.price}`, 15, '#fff8e8');
   }
+  private drawHotFoodCounter(state: GameState): void {
+    if (!state.hotFood.purchased) return;
+    const { x, y } = HOT_FOOD.position;
+    const { grilledCorn, tomatoCheeseToast } = state.hotFood.stock;
+    const c = this.ctx;
+    c.fillStyle = '#953f26';
+    c.fillRect(
+      x - HOT_FOOD.halfWidth,
+      y - HOT_FOOD.halfDepth,
+      HOT_FOOD.halfWidth * 2,
+      HOT_FOOD.halfDepth * 2,
+    );
+    c.fillStyle = '#ffdf9e';
+    c.fillRect(x - 61, y - 23, 122, 40);
+    this.text({ x, y: y - 46 }, t('Hot food counter'), 17, '#793a26');
+    this.text({ x: x - 30, y: y + 7 }, `🌽 ${grilledCorn}`, 17, '#713c26');
+    this.text({ x: x + 30, y: y + 7 }, `🍞 ${tomatoCheeseToast}`, 17, '#713c26');
+    this.spot(HOT_FOOD.playerSpot);
+  }
   private swimFish(
     center: Vec2,
     count: number,
@@ -545,6 +565,7 @@ export class CanvasMarket {
     this.station(G.trash, '♻', '回收', '#becbbe');
     this.drawAvaFurniture(state);
     this.drawComboDisplay(state);
+    this.drawHotFoodCounter(state);
     const counter = theme ? tint(theme.checkout) : '#b8d6b7';
     this.station(G.checkout, '🧾', '收银台', counter);
     this.spot(G.cashierSpot);
@@ -587,9 +608,13 @@ export class CanvasMarket {
         customer,
         tint(customer.color),
         customer.state === 'WAITING_FOR_PRODUCT'
-          ? customer.breakfastCombo
-            ? produce.bread + produce.egg
-            : produce[customer.targetProduct]
+          ? customer.hotFoodAddOn?.phase === 'planned'
+            ? customer.hotFoodAddOn.dish === 'grilledCorn'
+              ? '🌽'
+              : '🍞'
+            : customer.breakfastCombo
+              ? produce.bread + produce.egg
+              : produce[customer.targetProduct]
           : '',
       );
     if (state.upgrades.accountant) this.person(state.office.accountant, '#5d7f94');

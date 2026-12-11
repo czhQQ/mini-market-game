@@ -21,6 +21,7 @@ import {
 import type { BufferGeometry, Material, Texture } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GAME_CONFIG } from '../data/gameConfig';
+import { HOT_FOOD } from '../data/hotFood';
 import { AVA_DISPLAY, AVA_HANDOFF, avaHandoffUnlocked, avaOrderReady } from '../data/avaOrders';
 import { REGULARS, SHOP_STYLES } from '../data/career';
 import { availableCartCount, hasReturnedCart } from '../data/carts';
@@ -31,7 +32,15 @@ import { STORE_WALLS } from '../data/worldLayout';
 import { queuePosition } from '../systems/CustomerSystem';
 import { remainingCustomerNeed } from '../systems/CustomerSystem';
 import { customerEmoji } from '../systems/CustomerReactions';
-import type { GameEvent, GameState, ItemCounts, ProductId, ShopStyle, Vec2 } from '../types';
+import type {
+  GameEvent,
+  GameState,
+  HotFoodDish,
+  ItemCounts,
+  ProductId,
+  ShopStyle,
+  Vec2,
+} from '../types';
 import { driveThroughRemaining } from '../systems/DriveThroughSystem';
 import { createCharacter, createProduce, createTree } from './Models';
 import { CartWalk, loadCartWalk, PUSH_CART } from './CartWalk';
@@ -41,6 +50,7 @@ import { CashSecurityDisplays } from './world/CashSecurityDisplays';
 import { createShopThemeDecor } from './world/ShopThemeDecor';
 import { createAvaDisplay, createAvaHandoff } from './world/AvaFurniture';
 import { createComboDisplay } from './world/ComboDisplay';
+import { createHotFoodCounter, createHotFoodDish } from './world/HotFoodCounter';
 import { cartRackCenter, cartRackLayout, cartRackOffset } from './world/CartParking';
 import { BREAKFAST_COMBO, breakfastComboStock } from '../data/comboDisplay';
 import { SHOP_THEME_PALETTES } from './shopThemes';
@@ -57,6 +67,7 @@ interface CustomerVisual {
   previous: Vec2;
   bubble: Group;
   item: Record<ProductId, Group>;
+  hotFoodItem?: { dish: HotFoodDish; model: Group };
   quantity: WorldLabel;
   mood: WorldLabel;
   introduction?: WorldLabel;
@@ -198,6 +209,7 @@ export class WorldRenderer {
   private readonly avaHandoff: ReturnType<typeof createAvaHandoff>;
   private readonly avaDisplay: Group;
   private readonly comboDisplay: ReturnType<typeof createComboDisplay>;
+  private hotFood?: ReturnType<typeof createHotFoodCounter>;
   private shopStyle: ShopStyle = 'classic';
   private readonly shopMaterials = {
     floor: material(C.tile).clone(),
@@ -423,6 +435,15 @@ export class WorldRenderer {
     this.avaDisplay.visible = state.career.avaOrders.displayPurchased;
     this.comboDisplay.group.visible = state.comboDisplay.purchased;
     if (this.comboDisplay.group.visible) this.comboDisplay.update(breakfastComboStock(state));
+    if (state.hotFood.purchased && !this.hotFood) {
+      this.hotFood = createHotFoodCounter();
+      this.hotFood.group.position.copy(toWorld(HOT_FOOD.position));
+      this.scene.add(this.hotFood.group);
+    }
+    if (this.hotFood) {
+      this.hotFood.group.visible = state.hotFood.purchased;
+      if (this.hotFood.group.visible) this.hotFood.update(state);
+    }
     if (this.avaHandoff.group.visible)
       this.avaHandoff.title.setText(
         'Ava delivery table',
@@ -545,13 +566,25 @@ export class WorldRenderer {
           .set(0, -0.105, 0.15)
           .applyQuaternion(this.camera.quaternion)
           .add(visual.bubble.position);
+        const hotDish =
+          customer.hotFoodAddOn?.phase === 'planned' ? customer.hotFoodAddOn.dish : null;
+        if (hotDish && visual.hotFoodItem?.dish !== hotDish) {
+          visual.hotFoodItem?.model.removeFromParent();
+          const model = createHotFoodDish(hotDish);
+          model.position.set(-0.085, 0.055, 0.12);
+          model.scale.setScalar(0.58);
+          visual.bubble.add(model);
+          visual.hotFoodItem = { dish: hotDish, model };
+        }
+        if (visual.hotFoodItem) visual.hotFoodItem.model.visible = Boolean(hotDish);
         PRODUCTS.forEach(({ id }) => {
           visual.item[id].visible =
-            id === customer.targetProduct || Boolean(customer.breakfastCombo && id === 'egg');
+            !hotDish &&
+            (id === customer.targetProduct || Boolean(customer.breakfastCombo && id === 'egg'));
         });
         visual.item.egg.position.x = customer.breakfastCombo ? 0.1 : -0.085;
         visual.quantity.object.visible = !customer.breakfastCombo;
-        visual.quantity.setText(`×${Math.max(1, remainingCustomerNeed(customer))}`);
+        visual.quantity.setText(`×${hotDish ? 1 : Math.max(1, remainingCustomerNeed(customer))}`);
       }
     });
     this.updateCartStation(cartCapacity(state), availableCartCount(state));

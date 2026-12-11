@@ -33,6 +33,9 @@ export class PatienceSystem {
       );
       if (customer.patienceElapsed < CUSTOMER_PATIENCE_MS) continue;
       for (const { id } of PRODUCTS) this.state.returnedStock[id] += customer.basket[id];
+      if (customer.hotFoodAddOn?.phase === 'collected')
+        this.state.hotFood.stock[customer.hotFoodAddOn.dish] += 1;
+      delete customer.hotFoodAddOn;
       customer.basket = emptyItems();
       customer.unhappy = true;
       customer.state = 'LEAVING';

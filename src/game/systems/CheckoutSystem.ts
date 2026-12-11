@@ -6,6 +6,7 @@ import {
   type CheckoutLane,
 } from '../data/checkouts';
 import { breakfastComboPremium } from '../data/comboDisplay';
+import { HOT_FOOD_DISHES } from '../data/hotFood';
 import { PRODUCTS, emptyItems } from '../data/products';
 import type { CustomerData, GameEvent, GameState } from '../types';
 import {
@@ -64,7 +65,9 @@ export class CheckoutSystem {
       if (customer?.state === paying) customer.state = queueing;
       return;
     }
-    const items = itemCount(customer.basket);
+    const dish = customer.hotFoodAddOn?.phase === 'collected' ? customer.hotFoodAddOn.dish : null;
+    const dishPrice = dish ? HOT_FOOD_DISHES[dish].price : 0;
+    const items = itemCount(customer.basket) + Number(Boolean(dish));
     const combo =
       this.state.comboDisplay.purchased &&
       customer.breakfastCombo &&
@@ -77,7 +80,9 @@ export class CheckoutSystem {
       PRODUCTS.reduce(
         (sum, product) => sum + customer.basket[product.id] * product.sellingPrice,
         0,
-      ) + (combo ? breakfastComboPremium() : 0);
+      ) +
+      (combo ? breakfastComboPremium() : 0) +
+      dishPrice;
     if (!this.economy.canDeposit(id, amount)) {
       this.state[progress] = 0;
       customer.state = queueing;
@@ -89,6 +94,10 @@ export class CheckoutSystem {
     if (!this.economy.deposit(id, amount)) return;
     this.state.totalServed += 1;
     if (combo) this.state.comboDisplay.sold += 1;
+    if (dish) {
+      this.state.hotFood.sold[dish] += 1;
+      this.state.hotFood.revenue += dishPrice;
+    }
     if (staffed && distance(this.state.player, cashier) > GAME_CONFIG.interactionRadius) {
       this.state.career.cashierAwaySales++;
       if (this.state.career.cashierAwaySales >= 2) this.state.career.cashierStockLesson = false;
@@ -107,6 +116,7 @@ export class CheckoutSystem {
     customer.basket = emptyItems();
     delete customer.breakfastCombo;
     delete customer.breakfastAddOn;
+    delete customer.hotFoodAddOn;
     customer.path = exitRoute(this.state, customer);
     this.emit({ type: 'checkout', text: `$${amount} stacked · +${earnedXp} XP`, ...position });
     this.emit({ type: 'checkout', text: 'Thank you!', x: customer.x, y: customer.y });

@@ -109,6 +109,10 @@ export function avaOrderReady(state: GameState): boolean {
   );
 }
 
+export function avaBasketCount(state: GameState, product: ProductId): number {
+  return state.inventory[product] - state.hotFood.carried[product];
+}
+
 export function avaShelfPickup(state: GameState, room: number) {
   const active = state.career.avaOrders.active;
   const order = active && avaOrderById(active.id);
@@ -120,7 +124,7 @@ export function avaShelfPickup(state: GameState, room: number) {
     const toTake = Math.min(
       room,
       state.shelves[product],
-      quantity - active.reserved[product] - state.inventory[product],
+      quantity - active.reserved[product] - avaBasketCount(state, product),
     );
     if (
       toTake > 0 &&

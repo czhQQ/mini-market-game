@@ -5,6 +5,7 @@ import {
   AVA_NEXT_ORDER_WAIT,
   AVA_ORDERS,
   avaAtHandoff,
+  avaBasketCount,
   avaOrderAvailable,
   avaOrderById,
   avaOrderReady,
@@ -99,7 +100,7 @@ export class AvaOrderSystem {
       let unloaded = 0;
       for (const { product, quantity } of order.lines) {
         const needed = Math.max(0, quantity - active.reserved[product]);
-        const moved = Math.min(needed, this.state.inventory[product]);
+        const moved = Math.min(needed, avaBasketCount(this.state, product));
         this.state.inventory[product] -= moved;
         if (active.carried) active.carried[product] = Math.max(0, active.carried[product] - moved);
         active.reserved[product] += moved;

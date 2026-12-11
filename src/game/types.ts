@@ -242,6 +242,7 @@ export interface CustomerData {
   regularId?: string;
   breakfastCombo?: boolean;
   breakfastAddOn?: 'visiting' | 'collected';
+  hotFoodAddOn?: { dish: HotFoodDish; phase: 'planned' | 'collected' };
   path: Vec2[];
 }
 export type DriveThroughState =
@@ -292,6 +293,18 @@ export interface MarketRhythmState {
   peakTotals: MarketRhythmTotals;
   lastReport: MarketRhythmReport | null;
 }
+export type HotFoodDish = 'grilledCorn' | 'tomatoCheeseToast';
+
+export interface HotFoodState {
+  purchased: boolean;
+  stock: Record<HotFoodDish, number>;
+  sold: Record<HotFoodDish, number>;
+  revenue: number;
+  carried: ItemCounts;
+  staged: ItemCounts;
+  toastRemainingMs: number;
+  toastReady: number;
+}
 export interface GameState {
   version: 2;
   layoutVersion: 5;
@@ -334,6 +347,7 @@ export interface GameState {
   safePause: boolean;
   career: CareerState;
   comboDisplay: { purchased: boolean; sold: number };
+  hotFood: HotFoodState;
   marketRhythm: MarketRhythmState;
   returnedStock: ItemCounts;
   totalWalkouts: number;

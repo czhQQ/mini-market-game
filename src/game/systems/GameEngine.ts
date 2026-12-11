@@ -4,6 +4,7 @@ import { BREAKFAST_COMBO, breakfastComboStandSpot, canBuyComboDisplay } from '..
 import { sprintDuration } from '../data/movement';
 import { GAME_CONFIG } from '../data/gameConfig';
 import { FISH_BANK, FISH_TANK, fisheryUnlocked } from '../data/fishery';
+import { HOT_FOOD } from '../data/hotFood';
 import { PRODUCTS, plotCount, plotPosition, productById } from '../data/products';
 import { MACHINES } from '../data/machines';
 import type { GameEvent, GameState, UpgradeId, Vec2, PlayerInput } from '../types';
@@ -25,6 +26,7 @@ import { RushHourSystem } from './RushHourSystem';
 import { PatienceSystem } from './PatienceSystem';
 import { CareerSystem } from './CareerSystem';
 import { AvaOrderSystem } from './AvaOrderSystem';
+import { HotFoodSystem } from './HotFoodSystem';
 import { MarketRhythmSystem } from './MarketRhythmSystem';
 import { canStand, clearMovement, repairWalk, secureVaultVisitors } from './Navigation';
 
@@ -52,6 +54,7 @@ export class GameEngine {
   readonly patience: PatienceSystem;
   readonly career: CareerSystem;
   readonly avaOrders: AvaOrderSystem;
+  readonly hotFood: HotFoodSystem;
   /** Menus keep commerce running, but cannot cost the player a thief encounter. */
   securityProtected = false;
   private events: GameEvent[] = [];
@@ -72,7 +75,8 @@ export class GameEngine {
       state.upgrades.thirdCashier ||
       avaHandoffUnlocked(state) ||
       state.career.avaOrders.displayPurchased ||
-      state.comboDisplay.purchased
+      state.comboDisplay.purchased ||
+      state.hotFood.purchased
     )
       this.repairPlacement();
     else if (!this.canWalk(state.player)) state.player = { ...GAME_CONFIG.playerStart };
@@ -81,6 +85,9 @@ export class GameEngine {
     this.career = new CareerSystem(state, this.economy, emit);
     this.inventory = new InventorySystem(state);
     this.avaOrders = new AvaOrderSystem(state, this.economy, this.inventory, emit);
+    this.hotFood = new HotFoodSystem(state, this.economy, this.inventory, emit, () =>
+      this.repairPlacement(HOT_FOOD.playerSpot),
+    );
     this.fishery = new FisherySystem(state, this.economy, this.inventory);
     this.rush = new RushHourSystem(state, emit);
     this.marketRhythm = new MarketRhythmSystem(state);
@@ -386,6 +393,7 @@ export class GameEngine {
       this.fishery.update(step);
       this.interact(step);
       this.avaOrders.update(step, input.x === 0 && input.y === 0);
+      this.hotFood.update(step);
       this.customers.update(step);
       const peakCheckout = this.marketRhythm.captureCheckout();
       this.checkout.update(step);

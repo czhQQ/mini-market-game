@@ -655,6 +655,116 @@ html[dir='rtl'] .backup-picker:focus-within {
 .manage-button.ava-shelf-button:hover {
   background: #c5e3d5;
 }
+.manage-button.hot-food-button {
+  min-width: 0;
+  min-height: 44px;
+  max-width: 100%;
+  padding: 6px 9px;
+  background: #f9dfb3;
+  color: #62422b;
+  box-shadow: 0 3px 0 #6f4d3337;
+}
+.manage-button.hot-food-button:hover {
+  background: #f2d29d;
+}
+.hot-food-button > svg {
+  flex-shrink: 0;
+}
+.hot-food-overview,
+.hot-food-dish {
+  padding: 12px;
+  border: 1px solid #e5cca6;
+  border-radius: 12px;
+  background: #fbf2df;
+}
+.hot-food-overview {
+  margin-bottom: 12px;
+}
+.hot-food-overview h3,
+.hot-food-dish h3,
+.hot-food-dish header {
+  display: flex;
+  align-items: center;
+  margin: 0;
+}
+.hot-food-overview h3 > svg,
+.hot-food-dish h3 > svg {
+  flex-shrink: 0;
+  margin-inline-end: 6px;
+}
+.hot-food-dish header {
+  justify-content: space-between;
+}
+.hot-food-dish header > strong {
+  margin-inline-start: 8px;
+  color: #724a2b;
+  white-space: nowrap;
+}
+.game-dialog .hot-food-dish .hot-food-stock {
+  margin: 4px 0 0;
+  color: #6c533c;
+  font-size: 13px;
+}
+.hot-food-menu {
+  display: grid;
+  grid-gap: 10px;
+}
+.hot-food-batch {
+  margin-inline-start: 9px;
+}
+.hot-food-ingredients {
+  display: grid;
+  grid-gap: 3px;
+  margin: 8px 0;
+  padding: 0;
+  list-style: none;
+}
+.hot-food-ingredients li {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto auto;
+  grid-gap: 6px;
+  align-items: center;
+  padding: 3px 0;
+  border-bottom: 1px solid #ebd8bb;
+  font-size: 13px;
+}
+.hot-food-ingredients li button {
+  grid-column: 4;
+  min-height: 44px;
+  padding: 5px 7px;
+  font-size: 12px;
+}
+.hot-food-ingredient-count {
+  font-size: 12px;
+  color: #71573d;
+  font-variant-numeric: tabular-nums;
+}
+.hot-food-ingredient-count > b {
+  white-space: nowrap;
+}
+.hot-food-actions {
+  display: flex;
+  flex-wrap: wrap;
+  margin: -3px;
+}
+.hot-food-actions > button {
+  flex: 1 1 auto;
+  margin: 3px;
+}
+.hot-food-dish button,
+.hot-food-overview button,
+.hot-food-footer button {
+  min-height: 44px;
+}
+.hot-food-dish > button {
+  width: 100%;
+}
+.hot-food-footer > :not([hidden]):not(:empty) {
+  margin-top: 8px;
+}
+#hot-food-feedback:empty {
+  display: none;
+}
 .theme-options {
   display: grid;
   grid-gap: 8px;

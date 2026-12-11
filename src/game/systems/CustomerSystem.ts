@@ -7,15 +7,17 @@ import {
 } from '../data/checkouts';
 import { breakfastComboStandSpot, breakfastComboStock } from '../data/comboDisplay';
 import { GAME_CONFIG } from '../data/gameConfig';
+import { HOT_FOOD } from '../data/hotFood';
 import { customerArrivalInterval, marketFeaturedProducts } from '../data/marketRhythm';
 import { emptyItems, productById } from '../data/products';
 import { availableCartCount } from '../data/carts';
 import { REGULARS } from '../data/career';
-import type { CustomerData, GameState, ProductId, Vec2 } from '../types';
+import type { CustomerData, GameState, HotFoodDish, ProductId, Vec2 } from '../types';
 import { InventorySystem, itemCount } from './InventorySystem';
 import { canStand, clearWalk, walkRoute, vaultAccessAllows } from './Navigation';
 
 const COLORS = [0x739ebd, 0xe58b71, 0xa78bb7, 0xe7bd67, 0x78a68f, 0xd599ae];
+const hotFoodDishes: HotFoodDish[] = ['grilledCorn', 'tomatoCheeseToast'];
 export const distance = (a: Vec2, b: Vec2): number => Math.hypot(a.x - b.x, a.y - b.y);
 export const isInQueue = (customer: CustomerData): boolean =>
   ['MOVING_TO_CHECKOUT', 'QUEUEING', 'PAYING'].includes(customer.state);
@@ -170,12 +172,23 @@ export class CustomerSystem {
         (customer) =>
           customer.targetProduct === id &&
           Boolean(customer.breakfastCombo) === breakfastCombo &&
+          !customer.hotFoodAddOn &&
           ['ENTERING', 'MOVING_TO_SHELF', 'WAITING_FOR_PRODUCT'].includes(customer.state),
       )
       .sort((a, b) => a.id - b.id);
   }
 
+  private hotFoodShoppers(): CustomerData[] {
+    return this.state.customers
+      .filter((customer) => customer.hotFoodAddOn?.phase === 'planned')
+      .sort((a, b) => a.id - b.id);
+  }
+
   private shelfPosition(customer: CustomerData): Vec2 {
+    if (customer.hotFoodAddOn?.phase === 'planned') {
+      const index = this.hotFoodShoppers().findIndex((entry) => entry.id === customer.id);
+      return { x: HOT_FOOD.position.x + ([0, -34, 34][index] ?? 0), y: HOT_FOOD.position.y + 62 };
+    }
     const product = productById(customer.targetProduct)!;
     const index = Math.max(
       0,
@@ -261,6 +274,24 @@ export class CustomerSystem {
 
   private finishShopping(customer: CustomerData): void {
     if (
+      this.state.hotFood.purchased &&
+      !customer.regularId &&
+      itemCount(customer.basket) > 0 &&
+      customer.id % 10 < (marketFeaturedProducts(this.state).length ? 6 : 2) &&
+      this.hotFoodShoppers().length < 3
+    ) {
+      const dishes = hotFoodDishes.filter((dish) => this.state.hotFood.stock[dish] > 0);
+      const dish = dishes[customer.id % dishes.length];
+      if (dish) {
+        customer.hotFoodAddOn = { dish, phase: 'planned' };
+        customer.waitTime = 0;
+        this.routeToShelf(customer);
+        if (customer.path.length) return;
+        delete customer.hotFoodAddOn;
+        customer.state = 'WAITING_FOR_PRODUCT';
+      }
+    }
+    if (
       !customer.regularId &&
       customer.id % 4 === 1 &&
       itemCount(customer.basket) > 0 &&
@@ -278,6 +309,10 @@ export class CustomerSystem {
   }
 
   private shop(customer: CustomerData, deltaMs: number): void {
+    if (customer.hotFoodAddOn) {
+      this.shopHotFood(customer, deltaMs);
+      return;
+    }
     const shoppers = this.shoppersFor(customer.targetProduct, customer.breakfastCombo);
     const target = this.shelfPosition(customer);
     if (distance(customer, target) > 1) {
@@ -357,6 +392,25 @@ export class CustomerSystem {
       customer.waitTime = 0;
       this.routeToShelf(customer);
     } else this.finishShopping(customer);
+  }
+
+  private shopHotFood(customer: CustomerData, deltaMs: number): void {
+    const addOn = customer.hotFoodAddOn!;
+    if (addOn.phase === 'planned') {
+      const target = this.shelfPosition(customer);
+      if (distance(customer, target) > 1) {
+        customer.path = walkRoute(this.state, customer, target);
+        if (customer.path.length) {
+          move(customer, deltaMs);
+          return;
+        }
+      } else if (this.state.hotFood.stock[addOn.dish] > 0) {
+        this.state.hotFood.stock[addOn.dish] -= 1;
+        addOn.phase = 'collected';
+      }
+    }
+    this.joinCheckout(customer);
+    if (isInQueue(customer) && addOn.phase === 'planned') delete customer.hotFoodAddOn;
   }
 
   private yieldToEarlier(

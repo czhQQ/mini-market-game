@@ -9,6 +9,7 @@ import { helpContent } from './game/ui/HelpPanel';
 import { GAME_CONFIG } from './game/data/gameConfig';
 import { avaAtHandoff, avaHandoffUnlocked, avaRecoverableCount } from './game/data/avaOrders';
 import { atFishBank, fisheryUnlocked } from './game/data/fishery';
+import { HOT_FOOD_INGREDIENTS, atHotFoodCounter } from './game/data/hotFood';
 import { CAMERA_ZOOM, clampCameraZoom } from './game/data/cameraConfig';
 import { MACHINES, equipmentSpeed } from './game/data/machines';
 import { marketRhythmUnlocked, marketRhythmView } from './game/data/marketRhythm';
@@ -49,6 +50,11 @@ import {
   refreshAvaOrdersPanel,
 } from './game/ui/AvaOrderPanels';
 import { fisheryPanel, fisherySupplyPanel, refreshFisheryPanel } from './game/ui/FisheryPanels';
+import {
+  hotFoodCounterPanel,
+  hotFoodOverview,
+  refreshHotFoodCounter,
+} from './game/ui/HotFoodPanel';
 import { marketSettingsPanel } from './game/ui/MarketSettingsPanel';
 import { marketRhythmPanel, refreshMarketRhythmPanel } from './game/ui/MarketRhythmPanel';
 import { recommendedUpgrades } from './game/systems/BusinessInsights';
@@ -98,6 +104,10 @@ async function openMarket(): Promise<void> {
     avaShelfPickup: (product) => {
       if (!paused && engine.avaOrders.takeFromNearbyShelf(product)) hud.update(engine.state);
     },
+    hotFoodCounter: showHotFoodCounter,
+    hotFoodPickup: (product) => {
+      if (!paused && engine.hotFood.takeFromNearbyShelf(product)) hud.update(engine.state);
+    },
     fisherySupplies: showFisherySupplies,
     marketRhythm: () => {
       showManagement('goals');
@@ -115,6 +125,7 @@ async function openMarket(): Promise<void> {
         refreshManagement();
         refreshAvaHandoff();
         if (fisheryDialog.open) refreshFisheryPanel(fisheryDialog, engine.state);
+        if (hotFoodDialog.open) refreshHotFoodCounter(hotFoodDialog, engine.state);
       },
     });
     ready = true;
@@ -414,6 +425,57 @@ async function openMarket(): Promise<void> {
     refreshFisheryPanel(fisheryDialog, engine.state);
   });
 
+  const hotFoodDialog = document.querySelector<HTMLDialogElement>('#hot-food-dialog')!;
+  let hotFoodWasPaused = false;
+
+  function showHotFoodCounter(): void {
+    if (!ready || document.querySelector('dialog[open]') || !atHotFoodCounter(engine.state)) return;
+    hotFoodWasPaused = paused;
+    setPaused(true);
+    hotFoodDialog.innerHTML = html(hotFoodCounterPanel());
+    refreshHotFoodCounter(hotFoodDialog, engine.state);
+    hotFoodDialog.showModal();
+  }
+
+  hotFoodDialog.addEventListener('close', () => {
+    if (!hotFoodWasPaused) setPaused(false);
+    hud.update(engine.state);
+  });
+  hotFoodDialog.addEventListener('click', (event) => {
+    const button = (event.target as Element).closest<HTMLButtonElement>('button');
+    if (!button || button.disabled) return;
+    const ingredient = HOT_FOOD_INGREDIENTS.find((id) => id === button.dataset.hotFoodRoute);
+    if (button.id === 'hot-food-close' || ingredient) {
+      hotFoodDialog.close();
+      if (ingredient) runtime.showHotFoodLocation(ingredient);
+      return;
+    }
+
+    const { hotFood } = engine;
+    let feedback = '';
+    if (button.id === 'hot-food-stock-corn' && hotFood.stockCorn())
+      feedback = 'Grilled corn plated';
+    else if (button.id === 'hot-food-stage' && hotFood.stageToastIngredients())
+      feedback = 'Ingredients set aside at the counter';
+    else if (button.id === 'hot-food-cook' && hotFood.startToast()) feedback = 'Toast is cooking';
+    else if (button.id === 'hot-food-stock-toast' && hotFood.stockToast())
+      feedback = 'Toast stocked in the warmer';
+    else if (button.id === 'hot-food-release' && hotFood.releaseIngredients())
+      feedback = 'Ingredients returned to your basket';
+    if (!feedback) return;
+
+    runtime.persist();
+    if (button.id === 'hot-food-cook' && engine.state.safePause) {
+      hotFoodDialog.close();
+      return;
+    }
+    refreshHotFoodCounter(hotFoodDialog, engine.state);
+    hotFoodDialog.querySelector('#hot-food-feedback')!.textContent = t(feedback);
+    if (button.hidden || button.disabled)
+      hotFoodDialog.querySelector<HTMLElement>('#hot-food-close')!.focus();
+    hud.update(engine.state);
+  });
+
   function upgradePresentation(upgrade: UpgradeDefinition): {
     current: string;
     next: string;
@@ -674,7 +736,7 @@ async function openMarket(): Promise<void> {
       html(`<div class="management-header"><h2>Manage market</h2><button class="icon-button" id="management-close" aria-label="Close management">${icon('close')}</button></div>
     <div class="management-summary"><span>${icon('coin', 18)} <strong id="management-money">$${state.money.toLocaleString()}</strong></span><span>${icon('star', 16)} <span id="management-xp"></span></span><span>${state.workers.length} ${state.workers.length === 1 ? 'helper' : 'helpers'} working</span></div>
     <div class="management-tabs" role="tablist" aria-label="Management categories">${managementTabs.map((entry) => `<button id="management-tab-${entry.id}" role="tab" aria-selected="${entry.id === managementCategory}" aria-controls="management-panel" tabindex="${entry.id === managementCategory ? 0 : -1}" data-category="${entry.id}">${icon(entry.icon, 18)}${entry.title}</button>`).join('')}</div>
-    <div class="management-content" id="management-panel" role="tabpanel" aria-labelledby="management-tab-${managementCategory}" tabindex="0">${managementCategory === 'goals' ? `${marketRhythmPanel(state)}${avaOrdersPanel(state)}${goalsPanel(state)}${rushCard}<details class="future-upgrades"><summary>Player-level roadmap</summary>${progressionOverview()}</details>` : showingStaff ? '' : insightPanel(state)}${managementCategory === 'machines' ? productionPanel(state) : ''}${managementCategory === 'farms' ? fisheryPanel(state) : ''}${showingStaff ? assignments : `<p class="management-intro">${tab.subtitle}</p>`}${assignments ? '<h3 id="staff-upgrades-heading" tabindex="-1">Hire and upgrade</h3>' : ''}<div class="upgrade-grid">${UPGRADES.filter(
+    <div class="management-content" id="management-panel" role="tabpanel" aria-labelledby="management-tab-${managementCategory}" tabindex="0">${managementCategory === 'goals' ? `${marketRhythmPanel(state)}${avaOrdersPanel(state)}${goalsPanel(state)}${rushCard}<details class="future-upgrades"><summary>Player-level roadmap</summary>${progressionOverview()}</details>` : showingStaff ? '' : insightPanel(state)}${managementCategory === 'machines' ? `${hotFoodOverview(state)}${productionPanel(state)}` : ''}${managementCategory === 'farms' ? fisheryPanel(state) : ''}${showingStaff ? assignments : `<p class="management-intro">${tab.subtitle}</p>`}${assignments ? '<h3 id="staff-upgrades-heading" tabindex="-1">Hire and upgrade</h3>' : ''}<div class="upgrade-grid">${UPGRADES.filter(
       (upgrade) => upgrade.category === managementCategory,
     )
       .sort(
@@ -743,6 +805,7 @@ async function openMarket(): Promise<void> {
       state.career.style,
       managementCategory === 'goals' ? avaPanelStateKey(state) : null,
       managementCategory === 'goals' && state.comboDisplay.purchased,
+      managementCategory === 'machines' && state.hotFood.purchased,
     ]);
   }
 
@@ -830,6 +893,22 @@ async function openMarket(): Promise<void> {
   managementDialog.addEventListener('click', async (event) => {
     const target = event.target as Element;
     const state = engine.state;
+    if (target.closest('#buy-hot-food')) {
+      if (engine.hotFood.buy()) {
+        managementMessage = 'Hot food counter opened';
+        runtime.persist();
+        hud.update(state);
+        renderManagement();
+      }
+      return;
+    }
+    if (target.closest('#find-hot-food')) {
+      closeManagement();
+      if (atHotFoodCounter(state)) showHotFoodCounter();
+      else runtime.showHotFoodLocation();
+      hud.update(state);
+      return;
+    }
     if (target.closest('#staff-upgrades-link')) {
       const heading = managementDialog.querySelector<HTMLElement>('#staff-upgrades-heading')!;
       heading.focus({ preventScroll: true });
@@ -1000,8 +1079,8 @@ async function openMarket(): Promise<void> {
       );
       if (worker) {
         worker.priority = workerPriority(control.value, engine.state);
-          const focus = managementDialog.querySelector(`#helper-${worker.id}-focus`);
-          if (focus && control.dataset.focusName) focus.textContent = t(control.dataset.focusName);
+        const focus = managementDialog.querySelector(`#helper-${worker.id}-focus`);
+        if (focus && control.dataset.focusName) focus.textContent = t(control.dataset.focusName);
         const note = managementDialog.querySelector(`#helper-${worker.id}-focus-note`);
         if (note && control.dataset.focusDescription)
           note.textContent = t(control.dataset.focusDescription);

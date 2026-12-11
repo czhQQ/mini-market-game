@@ -23,6 +23,7 @@ function graph(state: GameState, access: VaultAccess) {
     avaHandoffUnlocked(state),
     state.career.avaOrders.displayPurchased,
     state.comboDisplay.purchased,
+    state.hotFood.purchased,
     ...MACHINES.map(({ upgrade }) => state.upgrades[upgrade] > 0),
   ].join(':');
   if (key !== topologyKey) {

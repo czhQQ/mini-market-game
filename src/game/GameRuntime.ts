@@ -4,6 +4,9 @@ import { supportsKeyboardControls } from '../platform/input';
 import { GAME_CONFIG } from './data/gameConfig';
 import { AVA_HANDOFF_SPOT, avaAtHandoff, avaHandoffUnlocked } from './data/avaOrders';
 import { FISH_BANK, FISH_TANK, atFishBank, fisheryUnlocked } from './data/fishery';
+import { HOT_FOOD, atHotFoodCounter } from './data/hotFood';
+import { productById } from './data/products';
+import { shelfStandSpot } from './data/standSpots';
 import type { GameState, ProductId, Vec2 } from './types';
 import type { AudioManager } from './managers/AudioManager';
 import { WorldRenderer } from './rendering/WorldRenderer';
@@ -46,6 +49,7 @@ export class GameRuntime {
   private hudTimer = 0;
   private markedLocation?:
     | { target: 'ava'; waypoints: Vec2[] }
+    | { target: 'hot-food'; product?: ProductId; waypoints: Vec2[] }
     | { target: 'pond' | 'tank'; until: number }
     | { target: 'stock'; product: ProductId; until: number };
   private renderTimer = 0;
@@ -308,21 +312,42 @@ export class GameRuntime {
     this.updateGuide();
   }
 
+  showHotFoodLocation(product?: ProductId): void {
+    this.markedLocation = { target: 'hot-food', product, waypoints: [] };
+    this.updateGuide();
+  }
+
   private markedLocationTarget(state: GameState): ReturnType<typeof guidanceTarget> {
     const marked = this.markedLocation;
     if (!marked) return null;
-    if (marked.target === 'ava') {
-      if (avaHandoffUnlocked(state) && !avaAtHandoff(state)) {
-        const player = state.player;
+    if (marked.target === 'ava' || marked.target === 'hot-food') {
+      const player = state.player;
+      let destination: Vec2 | undefined;
+      let label = '';
+      if (marked.target === 'ava' && avaHandoffUnlocked(state) && !avaAtHandoff(state)) {
+        destination = AVA_HANDOFF_SPOT;
+        label = 'Ava delivery table';
+      } else if (marked.target === 'hot-food' && state.hotFood.purchased) {
+        const product = marked.product && productById(marked.product);
+        if (product) {
+          const stand = shelfStandSpot(product);
+          if (Math.hypot(player.x - stand.x, player.y - stand.y) > 35) destination = stand;
+          label = product.name;
+        } else if (!atHotFoodCounter(state)) {
+          destination = HOT_FOOD.playerSpot;
+          label = 'Hot food counter';
+        }
+      }
+      if (destination) {
         if (!marked.waypoints.length || !clearWalk(state, player, marked.waypoints[0], 'manager')) {
-          marked.waypoints = walkRoute(state, player, AVA_HANDOFF_SPOT, 'manager');
+          marked.waypoints = walkRoute(state, player, destination, 'manager');
         }
         while (
           marked.waypoints.length > 1 &&
           clearWalk(state, player, marked.waypoints[1], 'manager')
         )
           marked.waypoints.shift();
-        return { position: marked.waypoints[0] ?? AVA_HANDOFF_SPOT, label: 'Ava delivery table' };
+        return { position: marked.waypoints[0] ?? destination, label };
       }
     } else if (marked.until > performance.now()) {
       if (marked.target === 'stock') return stockGuidance(state, marked.product);
