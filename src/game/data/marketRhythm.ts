@@ -11,7 +11,7 @@ export const MARKET_RHYTHM = {
   prepareMs: 120_000,
   previewMs: 20_000,
   peakMs: 75_000,
-  recoveryMs: 60_000,
+  recoveryMs: 35_000,
 } as const;
 
 export const MARKET_PEAK_END = MARKET_RHYTHM.prepareMs + MARKET_RHYTHM.peakMs;
@@ -24,7 +24,7 @@ const themes: readonly (readonly ProductId[])[] = [
   ['carrotJuice', 'corn', 'egg'],
 ];
 const fallback: readonly ProductId[] = ['tomatoPaste', 'corn', 'egg', 'tomato'];
-const phaseArrival = { preparing: 0.69, peak: 1.28, recovery: 0.68 } as const;
+const phaseArrival = { preparing: 1, peak: 1.48, recovery: 0.35 } as const;
 const departmentArrival = [1, 1.15, 1.32, 1.48, 1.62];
 
 export function customerArrivalInterval(state: GameState, baseMs: number): number {

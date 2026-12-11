@@ -642,7 +642,8 @@ html[dir='rtl'] .backup-picker:focus-within {
   margin: 7px 0 0;
   color: #3b6e60;
 }
-.manage-button.fishery-supply-button {
+.manage-button.fishery-supply-button,
+.manage-button.ava-shelf-button {
   min-width: 0;
   min-height: 44px;
   padding: 7px 11px;
@@ -650,7 +651,8 @@ html[dir='rtl'] .backup-picker:focus-within {
   color: #28594e;
   box-shadow: 0 3px 0 #35675c33;
 }
-.manage-button.fishery-supply-button:hover {
+.manage-button.fishery-supply-button:hover,
+.manage-button.ava-shelf-button:hover {
   background: #c5e3d5;
 }
 .theme-options {
@@ -763,21 +765,6 @@ html[dir='rtl'] .backup-picker:focus-within {
   font-weight: 500;
   line-height: 1.45;
 }
-.staff-plan-details {
-  margin: 12px 0;
-  padding: 9px 12px;
-  border: 1px solid #dae4cc;
-  border-radius: 12px;
-  background: #f3f6e7;
-}
-.staff-plan-details > summary {
-  min-height: 36px;
-  padding-top: 8px;
-  color: #385b40;
-  font-size: 13px;
-  font-weight: 700;
-  cursor: pointer;
-}
 .locked-upgrade .upgrade-card {
   border: 0;
   padding: 14px 0 0;
@@ -805,9 +792,76 @@ html[dir='rtl'] .backup-picker:focus-within {
   margin: 12px 0;
   font-size: 13px;
 }
+.staff-priorities-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.staff-priorities-heading h3 {
+  margin: 0;
+}
+.staff-priorities-heading .secondary-button {
+  min-height: 44px;
+  padding: 6px 12px;
+  font-size: 12px;
+}
+.staff-focus-details + .staff-focus-details {
+  margin-top: 6px;
+}
+.staff-focus-details > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 6px 10px;
+  border: 1px solid #dce6cd;
+  border-radius: 8px;
+  background: #fffef7;
+  list-style: none;
+  cursor: pointer;
+}
+.staff-focus-details > summary::-webkit-details-marker {
+  display: none;
+}
+.staff-focus-details > summary > svg {
+  flex-shrink: 0;
+  color: #385b40;
+}
+.staff-focus-details[open] > summary > svg:last-child {
+  transform: rotate(180deg);
+}
+.staff-helper-summary {
+  flex: 1 1 150px;
+  min-width: 0;
+  line-height: 1.3;
+}
+.staff-helper-summary strong {
+  display: block;
+  font-size: 13px;
+}
+.staff-helper-summary small,
+.staff-helper-task {
+  color: #405b46;
+  font-size: 12px;
+  line-height: 1.35;
+}
+.staff-helper-task {
+  flex: 1 1 130px;
+  min-width: 0;
+  text-align: end;
+}
+#staff-upgrades-heading {
+  margin: 0 0 10px;
+}
+.upgrade-grid + .business-insight {
+  margin-top: 16px;
+}
 .staff-focus-card {
   min-width: 0;
-  margin: 18px 0 0;
+  margin: 10px 0;
   padding: 14px;
   border: 1px solid #dce6cd;
   border-radius: 12px;

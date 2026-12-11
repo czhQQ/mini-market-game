@@ -1,6 +1,6 @@
 import { MACHINES, machineDuration } from '../data/machines';
 import type { GameEvent, GameState, ItemCounts, MachineId } from '../types';
-import { InventorySystem, itemCount } from './InventorySystem';
+import { InventorySystem, itemCount, uncommittedItems } from './InventorySystem';
 
 const validQuantity = (quantity: number): boolean => Number.isSafeInteger(quantity) && quantity > 0;
 
@@ -26,7 +26,9 @@ export class MachineSystem {
     const machine = this.state.machines[id];
     const quantity = Math.min(
       requested,
-      actor[definition.input],
+      actor === this.state.inventory
+        ? uncommittedItems(this.state, definition.input)
+        : actor[definition.input],
       Math.max(0, definition.bufferCapacity - machine.input),
     );
     actor[definition.input] -= quantity;

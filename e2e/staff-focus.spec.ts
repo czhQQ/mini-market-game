@@ -25,8 +25,17 @@ for (const viewport of [
     const staffCards = page.locator('.upgrade-grid [data-upgrade]');
     await expect(staffCards.nth(0)).toHaveAttribute('data-upgrade', 'cashier');
     await expect(staffCards.nth(1)).toHaveAttribute('data-upgrade', 'helpers');
-    const assignments = page.locator('.staff-plan-details > summary');
-    await assignments.click();
+    const firstAssignment = page.locator('#helper-1-summary');
+    const secondAssignment = page.locator('#helper-2-summary');
+    await expect(firstAssignment).toContainText('Balanced');
+    await expect(page.locator('#helper-2-task')).not.toBeEmpty();
+    expect(await firstAssignment.evaluate((row) => row.getBoundingClientRect().top)).toBeLessThan(
+      await staffCards.first().evaluate((card) => card.getBoundingClientRect().top),
+    );
+    await page.getByRole('button', { name: 'Hire and upgrade' }).click();
+    await expect(page.getByRole('heading', { name: 'Hire and upgrade' })).toBeFocused();
+    await firstAssignment.click();
+    await secondAssignment.click();
     const first = page.getByRole('group', { name: 'Helper 1 focus' });
     const second = page.getByRole('group', { name: 'Helper 2 focus' });
     await expect(page.locator('.staff-priorities select')).toHaveCount(0);
@@ -36,6 +45,7 @@ for (const viewport of [
     await expect(first.locator('input[value="fish"], input[value="fish-fry"]')).toHaveCount(0);
     const inventory = await page.evaluate(() => window.__MARKET__.engine.state.workers[0].basket);
     await first.getByRole('radio', { name: 'Eggs', exact: true }).check();
+    await expect(firstAssignment).toContainText('Eggs');
     await expect(page.locator('#helper-1-focus-note')).toHaveText('Keep the eggs shelf supplied.');
     await expect(second.getByRole('radio', { name: 'Balanced', exact: true })).toBeChecked();
     expect(await page.evaluate(() => window.__MARKET__.engine.state.workers[0].basket)).toEqual(
@@ -62,7 +72,10 @@ for (const viewport of [
     ).toEqual(['tomato', 'machines']);
     await page.locator('#manage-button').click();
     await page.getByRole('tab', { name: 'Staff', exact: true }).click();
-    await assignments.click();
+    await expect(firstAssignment).toContainText('Tomatoes');
+    await expect(secondAssignment).toContainText('Machines');
+    await firstAssignment.click();
+    await secondAssignment.click();
     await expect(tomatoes).toBeChecked();
     await expect(second.getByRole('radio', { name: 'Machines', exact: true })).toBeChecked();
     // A late-game catalog must wrap inside each card rather than opening over upgrades.
@@ -70,16 +83,28 @@ for (const viewport of [
       (products) => {
         const { engine } = window.__MARKET__;
         engine.state.unlockedProducts = products;
+        engine.state.workers[0].task = 'idle';
       },
       PRODUCTS.map((product) => product.id),
     );
     await page.getByRole('tab', { name: 'Store', exact: true }).click();
     await page.getByRole('tab', { name: 'Staff', exact: true }).click();
-    await assignments.click();
+    await firstAssignment.click();
+    await secondAssignment.click();
     await expect(first.getByRole('radio')).toHaveCount(PRODUCTS.length + 4);
     await first.getByRole('radio', { name: 'Perch', exact: true }).check();
     await expect(first.locator('input[value="fish"]')).toBeChecked();
     await expect(first.locator('input[value="fish-fry"]')).toHaveAttribute('aria-label', /48/);
+    await expect(firstAssignment).toContainText('Waiting for fish fry');
+    await page.evaluate(() => {
+      window.__MARKET__.engine.state.fishery.remainingMs = 45000;
+    });
+    await expect(firstAssignment).toContainText('Waiting for fish to grow');
+    await page.evaluate(() => {
+      const { state } = window.__MARKET__.engine;
+      state.shelves.fish = state.shelfCapacities.fish;
+    });
+    await expect(firstAssignment).toContainText('Live fish tank is full');
     await expect(second.getByRole('radio', { name: 'Machines', exact: true })).toBeChecked();
     const layout = await page.locator('.staff-priorities').evaluate((panel) => {
       const cards = [...panel.querySelectorAll('fieldset')];

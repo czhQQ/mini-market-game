@@ -27,7 +27,7 @@ import {
 import type { GameState, ProductId, ShopStyle, Vec2 } from '../types';
 import { t } from '../../i18n';
 import { SHOP_THEME_PALETTES, SHOP_THEME_PLANTERS } from './shopThemes';
-import { itemCount } from '../systems/InventorySystem';
+import { itemCount, uncommittedItems } from '../systems/InventorySystem';
 import { cartRackCenter, cartRackLayout, cartRackOffset } from './world/CartParking';
 
 const produce: Record<ProductId, string> = {
@@ -389,7 +389,7 @@ export class CanvasMarket {
       14,
       '#fffbed',
     );
-    if (state.inventory.fish && state.shelves.fish < state.shelfCapacities.fish)
+    if (uncommittedItems(state, 'fish') > 0 && state.shelves.fish < state.shelfCapacities.fish)
       this.spot(shelfStandSpot(productById('fish')!));
   }
   private drawDriveThrough(state: GameState): void {

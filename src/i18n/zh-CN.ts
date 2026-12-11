@@ -515,11 +515,15 @@ export const chineseCopy: Record<string, string> = {
   'Ava order': '艾娃大单',
   'Kitchen prep': '社区厨房备餐',
   'Community dinner': '社区晚餐采购',
+  'Breakfast delivery': '早餐外送',
   "Build the cannery to take Ava's orders.": '建好罐头坊后，就能接艾娃的大单。',
   'Goods at the delivery table': '交货台备货',
   'Time limit': '限时',
   'Time left': '剩余',
   Unloaded: '已送达',
+  'Pick up for Ava': '给艾娃取货',
+  'Pick up goods from their shelves, then carry them to the roadside table and stop to unload.':
+    '走到货架旁点「给艾娃取货」，再亲自搬到路边交货台，站定后卸货。',
   'Carry your goods to the roadside table and stop to unload.':
     '把货搬到路边交货台，站定后会自动卸货。',
   "Waiting for Ava's next order. The timer starts when it appears.":
@@ -622,11 +626,24 @@ export const chineseCopy: Record<string, string> = {
   'Fresh fish purchased.': '鲈鱼已放进货篮。',
   'Fish for the kitchen': '社区厨房订鲈鱼',
   'Staff assignments': '员工分工',
+  'Hire and upgrade': '雇用与升级',
+  'Guarding a caught thief': '在看守小偷',
+  'Buying fish fry': '去买鱼苗',
+  'Going to the pond': '正在去鱼塘',
+  Harvesting: '采收',
+  Restocking: '上架',
+  'Restocking the live fish tank': '在补活鱼柜',
+  'Loading a machine': '运往加工设备',
+  'Collecting finished goods': '收取成品',
+  'Live fish tank is full': '活鱼柜已满',
+  'Waiting for fish to grow': '等鱼长大',
+  'Waiting for fish fry': '等鱼塘放入鱼苗',
+  'Waiting for work': '暂时待命',
   'Display settings': '画面',
   'Sound settings': '声音',
   'Save settings': '存档',
-  "Build the cannery or seafood department to unlock Ava's orders.":
-    '开设罐头坊或水产区后，就能接艾娃的大单。',
+  "Build the cannery or seafood department, or unlock bread and cheese, to get Ava's orders.":
+    '开设罐头坊或水产区，或解锁面包和奶酪，即可收到艾娃的大单。',
   'Deliver an order to unlock this.': '交付任意一单即可解锁。',
   'Your regulars': '店里的熟客',
   'A familiar face arrives every eight shoppers after your first 10 sales. Serve their favorite product; every fifth successful visit earns 25 XP.':
@@ -1006,6 +1023,9 @@ export const chinesePhrases: Array<[string, string, number[]?]> = [
   ['{0} walkouts', '流失顾客 {0} 人'],
   ['${0} lifetime earnings', '累计收入 ${0}'],
   ['Helper {0} focus', '帮手 {0} 的优先工作'],
+  ['Helper {0}', '帮手 {0}'],
+  ['Waiting for room for {0} fish', '等活鱼柜空出 {0} 格'],
+  ['Need ${0} to buy fish fry', '买鱼苗需要 ${0}'],
   ['Keep the {0} shelf supplied.', '优先补足{0}货架。', [0]],
   ['Raise perch · ${0}/batch', '代养鲈鱼 · ${0}/批'],
   [

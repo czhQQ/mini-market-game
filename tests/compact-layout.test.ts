@@ -183,6 +183,7 @@ describe('compact store layout', () => {
     const pasteMachine = MACHINES.find((machine) => machine.id === 'paste')!;
     const loadingSpot = { x: pasteMachine.position.x, y: pasteMachine.position.y + 65 };
     state.upgrades.pasteMachine = 0;
+    state.upgrades.dairyMachine = 0;
     applyUpgradeEffects(state);
     expect(canStand(state, AVA_HANDOFF)).toBe(true);
     state.upgrades.pasteMachine = 1;

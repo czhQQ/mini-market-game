@@ -56,6 +56,7 @@ test('milestone claims, staff choices and production plans are usable and persis
   });
   await page.locator('#manage-button').click();
   await page.getByRole('tab', { name: 'Staff' }).click();
+  await page.locator('#helper-1-summary').click();
   await page
     .getByRole('group', { name: 'Helper 1 focus' })
     .getByRole('radio', { name: 'Machines', exact: true })

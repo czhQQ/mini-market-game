@@ -1,5 +1,7 @@
 import type { AvaOrderId, GameState, ProductId } from '../types';
 import { fisheryUnlocked } from './fishery';
+import { GAME_CONFIG } from './gameConfig';
+import { productById } from './products';
 
 export interface AvaOrder {
   readonly id: AvaOrderId;
@@ -41,6 +43,17 @@ export const AVA_ORDERS: readonly AvaOrder[] = [
     durationMs: 90_000,
     repeatable: false,
   },
+  {
+    id: 'breakfast-delivery',
+    title: 'Breakfast delivery',
+    lines: [
+      { product: 'bread', quantity: 6 },
+      { product: 'cheese', quantity: 4 },
+    ],
+    payout: 400,
+    durationMs: 120_000,
+    repeatable: true,
+  },
 ];
 
 export const AVA_DISPLAY_COST = 350;
@@ -59,6 +72,7 @@ export function avaHandoffUnlocked(state: GameState): boolean {
   return (
     (state.upgrades.pasteMachine > 0 && state.unlockedProducts.includes('tomatoPaste')) ||
     fisheryUnlocked(state) ||
+    (state.unlockedProducts.includes('bread') && state.unlockedProducts.includes('cheese')) ||
     avaRecoverableCount(state) > 0
   );
 }
@@ -93,4 +107,27 @@ export function avaOrderReady(state: GameState): boolean {
   return (
     !!order && order.lines.every(({ product, quantity }) => active.reserved[product] >= quantity)
   );
+}
+
+export function avaShelfPickup(state: GameState, room: number) {
+  const active = state.career.avaOrders.active;
+  const order = active && avaOrderById(active.id);
+  if (!active || !order || active.remainingMs <= 0 || room <= 0) return null;
+
+  for (const { product, quantity } of order.lines) {
+    if (!state.unlockedProducts.includes(product)) continue;
+    const shelf = productById(product)!.shelf;
+    const toTake = Math.min(
+      room,
+      state.shelves[product],
+      quantity - active.reserved[product] - state.inventory[product],
+    );
+    if (
+      toTake > 0 &&
+      Math.hypot(state.player.x - shelf.x, state.player.y - shelf.y) <=
+        GAME_CONFIG.interactionRadius
+    )
+      return { product, quantity: toTake, shelf };
+  }
+  return null;
 }

@@ -85,7 +85,7 @@ export interface SecurityState {
 export type ItemCounts = Record<ProductId, number>;
 export type WorkerPriority = 'balanced' | 'shelves' | 'machines' | 'fish-fry' | ProductId;
 export type ShopStyle = 'classic' | 'sunflower' | 'lavender';
-export type AvaOrderId = 'kitchen-prep' | 'community-dinner' | 'fish-supper';
+export type AvaOrderId = 'kitchen-prep' | 'community-dinner' | 'fish-supper' | 'breakfast-delivery';
 export interface BusinessContract {
   kind: 'produce' | 'variety' | 'drive';
   goals: ItemCounts;
@@ -102,7 +102,12 @@ export interface CareerState {
   contractsCompleted: number;
   contract: BusinessContract | null;
   avaOrders: {
-    active: { id: AvaOrderId; reserved: ItemCounts; remainingMs: number } | null;
+    active: {
+      id: AvaOrderId;
+      reserved: ItemCounts;
+      remainingMs: number;
+      carried?: ItemCounts;
+    } | null;
     refreshRemainingMs: number | null;
     completed: AvaOrderId[];
     displayPurchased: boolean;

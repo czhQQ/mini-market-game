@@ -2,9 +2,14 @@ import { keyLabel } from '../data/movement';
 import { supportsKeyboardControls } from '../../platform/input';
 import { XhsGuidance } from '../../platform/xhsGuidance';
 import { html, t } from '../../i18n';
-import { PRODUCTS } from '../data/products';
+import { PRODUCTS, productById } from '../data/products';
 import { GAME_CONFIG } from '../data/gameConfig';
-import { avaAtHandoff, avaHandoffUnlocked, avaRecoverableCount } from '../data/avaOrders';
+import {
+  avaAtHandoff,
+  avaHandoffUnlocked,
+  avaRecoverableCount,
+  avaShelfPickup,
+} from '../data/avaOrders';
 import { atFishBank, fisheryUnlocked } from '../data/fishery';
 import { OFFICE, nearVaultDoor } from '../data/office';
 import { CASH_POINTS, uncollectedCash } from '../data/cashPoints';
@@ -12,7 +17,8 @@ import { playerLevel, xpForLevel } from '../data/upgrades';
 import { avaClock } from './AvaOrderPanels';
 import { nextBusinessGoal, pinnedGoalView } from '../data/career';
 import { hasClaimableCareerRewards } from '../systems/CareerSystem';
-import type { GameState } from '../types';
+import { itemCount } from '../systems/InventorySystem';
+import type { GameState, ProductId } from '../types';
 import { icon, productIcon } from './icons';
 import { refreshMarketRhythmNotice } from './MarketRhythmPanel';
 
@@ -25,6 +31,7 @@ export interface HudActions {
   manage(): void;
   staff(): void;
   avaHandoff(): void;
+  avaShelfPickup(product: ProductId): void;
   fisherySupplies(): void;
   marketRhythm(): void;
 }
@@ -42,6 +49,8 @@ export class Hud {
   private pauseButton: HTMLButtonElement;
   private manageButton: HTMLButtonElement;
   private avaHandoffButton: HTMLButtonElement;
+  private avaShelfButton: HTMLButtonElement;
+  private avaShelfPickupProduct?: ProductId;
   private fisherySupplyButton: HTMLButtonElement;
   private marketRhythmButton: HTMLButtonElement;
   private levelLabel: HTMLElement;
@@ -64,6 +73,7 @@ export class Hud {
               <button type="button" class="market-rhythm-notice" id="market-rhythm-notice" aria-label="Peak forecast" aria-haspopup="dialog" aria-controls="management-dialog" hidden><strong></strong><span data-market-notice-clock></span><span data-market-notice-products aria-hidden="true"></span></button>
               <span id="cash-ready" class="cash-ready" hidden></span>
               <button class="manage-button ava-handoff-button" id="ava-handoff-button" type="button" aria-haspopup="dialog" aria-controls="ava-handoff-dialog" hidden>${icon('basket', 17)} <span data-ava-notice-label>Delivery table</span><strong data-ava-notice-clock hidden></strong></button>
+              <button class="manage-button ava-shelf-button" id="ava-shelf-button" type="button" hidden>${icon('shelf', 17)} <span></span></button>
               <button class="manage-button fishery-supply-button" id="fishery-supply-button" aria-haspopup="dialog" aria-controls="fishery-supply-dialog" hidden>${icon('basket', 17)} <span>Fishery supplies</span></button>
             </div>
             <div class="hud-right">
@@ -109,6 +119,7 @@ export class Hud {
     this.pauseButton = root.querySelector('#pause-button')!;
     this.manageButton = root.querySelector('#manage-button')!;
     this.avaHandoffButton = root.querySelector('#ava-handoff-button')!;
+    this.avaShelfButton = root.querySelector('#ava-shelf-button')!;
     this.fisherySupplyButton = root.querySelector('#fishery-supply-button')!;
     this.marketRhythmButton = root.querySelector('#market-rhythm-notice')!;
     this.levelLabel = root.querySelector('#player-level')!;
@@ -124,6 +135,9 @@ export class Hud {
     this.manageButton.addEventListener('click', actions.manage);
     root.querySelector('#staff-shortcut')?.addEventListener('click', actions.staff);
     this.avaHandoffButton.addEventListener('click', actions.avaHandoff);
+    this.avaShelfButton.addEventListener('click', () => {
+      if (this.avaShelfPickupProduct) actions.avaShelfPickup(this.avaShelfPickupProduct);
+    });
     this.fisherySupplyButton.addEventListener('click', actions.fisherySupplies);
     this.marketRhythmButton.addEventListener('click', actions.marketRhythm);
     root.querySelector('#toolbar-toggle')!.addEventListener('click', () => {
@@ -178,6 +192,17 @@ export class Hud {
         if (nearby) this.avaHandoffButton.setAttribute('aria-haspopup', 'dialog');
         else this.avaHandoffButton.removeAttribute('aria-haspopup');
       }
+    }
+    const pickup =
+      onShopFloor && activeAva
+        ? avaShelfPickup(state, state.inventoryCapacity - itemCount(state.inventory))
+        : null;
+    this.avaShelfPickupProduct = pickup?.product;
+    this.avaShelfButton.hidden = !pickup;
+    if (pickup) {
+      const label = `${t('Pick up for Ava')} · ${t(productById(pickup.product)!.name)} ×${pickup.quantity}`;
+      const text = this.avaShelfButton.querySelector('span')!;
+      if (text.textContent !== label) text.textContent = label;
     }
     this.fisherySupplyButton.hidden = !onShopFloor || !fisheryUnlocked(state) || !atFishBank(state);
     if (this.mobileGuidance) {

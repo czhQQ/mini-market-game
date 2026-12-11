@@ -4,6 +4,8 @@ import { refreshFarmTotals } from './FarmingSystem';
 
 export const itemCount = (items: ItemCounts): number =>
   PRODUCTS.reduce((total, product) => total + items[product.id], 0);
+export const uncommittedItems = (state: GameState, id: ProductId): number =>
+  state.inventory[id] - (state.career.avaOrders.active?.carried?.[id] ?? 0);
 const validQuantity = (quantity: number): boolean => Number.isSafeInteger(quantity) && quantity > 0;
 
 /** Every actor uses the same capacity-checked transfers; no items are minted here. */
@@ -18,6 +20,8 @@ export class InventorySystem {
 
   discardAll(): number {
     const discarded = this.total;
+    const active = this.state.career.avaOrders.active;
+    if (active) delete active.carried;
     PRODUCTS.forEach(({ id }) => {
       this.state.inventory[id] = 0;
     });
@@ -80,7 +84,7 @@ export class InventorySystem {
     if (!this.state.unlockedProducts.includes(id) || !validQuantity(requested)) return 0;
     const quantity = Math.min(
       requested,
-      actor[id],
+      actor === this.state.inventory ? uncommittedItems(this.state, id) : actor[id],
       Math.max(0, this.state.shelfCapacities[id] - this.state.shelves[id]),
     );
     actor[id] -= quantity;

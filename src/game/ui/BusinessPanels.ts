@@ -1,3 +1,4 @@
+import { t } from '../../i18n';
 import {
   BUSINESS_MILESTONES,
   CHAPTERS,
@@ -8,11 +9,11 @@ import {
 } from '../data/career';
 import { FISH_BATCH_SIZE, FISH_FRY_COST, FISH_GROW_MS } from '../data/fishery';
 import { MACHINES } from '../data/machines';
-import { PRODUCTS } from '../data/products';
+import { PRODUCTS, productById } from '../data/products';
 import { SHOP_THEME_PALETTES } from '../rendering/shopThemes';
 import { businessInsight } from '../systems/BusinessInsights';
 import { contractProgress } from '../systems/CareerSystem';
-import type { GameState } from '../types';
+import type { GameState, WorkerData } from '../types';
 import { icon, productIcon } from './icons';
 
 const colorHex = (color: number) => '#' + color.toString(16).padStart(6, '0');
@@ -83,11 +84,56 @@ export function goalsPanel(state: GameState): string {
       )}</div></details><small>This report stays on your device. No analytics are uploaded.</small></section>`;
 }
 
+function staffTaskStatus(state: GameState, worker: WorkerData): string {
+  if (state.security.guardId === worker.id) return 'Guarding a caught thief';
+
+  const product = worker.product ? productById(worker.product) : undefined;
+  if (worker.task === 'buy-fry') return 'Buying fish fry';
+  if (product) {
+    switch (worker.task) {
+      case 'harvest':
+        if (product.id === 'fish') return worker.path.length ? 'Going to the pond' : 'Netting fish';
+        return `Harvesting · ${product.plural}`;
+      case 'stock':
+        return product.id === 'fish'
+          ? 'Restocking the live fish tank'
+          : `Restocking · ${product.plural}`;
+      case 'supply':
+        return `Loading a machine · ${product.plural}`;
+      case 'collect':
+        return `Collecting finished goods · ${product.plural}`;
+    }
+  }
+
+  if (worker.priority === 'fish' || worker.priority === 'fish-fry') {
+    const room = state.shelfCapacities.fish - state.shelves.fish;
+    if (room <= 0) return 'Live fish tank is full';
+    if (state.fishery.remainingMs > 0) return 'Waiting for fish to grow';
+    if (!state.farms.fish.ready) {
+      if (worker.priority === 'fish') return 'Waiting for fish fry';
+      if (room < FISH_BATCH_SIZE) return `Waiting for room for ${FISH_BATCH_SIZE} fish`;
+      if (state.money < FISH_FRY_COST) return `Need $${FISH_FRY_COST} to buy fish fry`;
+    }
+  }
+  return 'Waiting for work';
+}
+
+export function refreshStaffPanel(root: ParentNode, state: GameState): void {
+  for (const worker of state.workers) {
+    const status = root.querySelector(`#helper-${worker.id}-task`);
+    if (!status) continue;
+    const message = t(staffTaskStatus(state, worker));
+    if (status.textContent !== message) status.textContent = message;
+  }
+  const cashierReport = root.querySelector('#cashier-orders-away');
+  if (cashierReport) {
+    const message = t(`Orders served while you were away: ${state.career.cashierAwaySales}`);
+    if (cashierReport.textContent !== message) cashierReport.textContent = message;
+  }
+}
+
 export function staffPanel(state: GameState): string {
-  const report = state.cashier
-    ? `<section class="business-insight"><strong>Cashier report</strong><p>Orders served while you were away: ${state.career.cashierAwaySales}</p></section>`
-    : '';
-  if (!state.workers.length) return report;
+  if (!state.workers.length) return '';
   const tasks = [
     {
       id: 'balanced',
@@ -136,20 +182,32 @@ export function staffPanel(state: GameState): string {
       },
     ];
   });
-  return (
-    report +
-    `<section class="staff-priorities"><h3>Team focus</h3><p>Choose what each helper does first. They finish their current delivery and help elsewhere when their focus is covered.</p>${state.workers
+  return `<section class="staff-priorities" aria-labelledby="staff-priorities-heading">
+    <div class="staff-priorities-heading"><h3 id="staff-priorities-heading">Staff assignments</h3><button class="secondary-button" type="button" id="staff-upgrades-link">Hire and upgrade</button></div>
+    ${state.workers
       .map((worker) => {
         const selected = worker.priority ?? 'balanced';
         const choice = (option: (typeof tasks)[number]) =>
-          `<label class="staff-focus-option"><input type="radio" id="helper-${worker.id}-priority-${option.id}" name="helper-${worker.id}-priority" value="${option.id}" data-worker-priority="${worker.id}" data-focus-description="${option.detail}" aria-label="${option.name}" aria-describedby="helper-${worker.id}-focus-note" ${selected === option.id ? 'checked' : ''}><span class="staff-focus-tile">${option.image}<span>${option.name}</span><span class="staff-focus-check">${icon('check', 14)}</span></span></label>`;
-        const description =
-          [...tasks, ...products].find((option) => option.id === selected)?.detail ??
-          tasks[0].detail;
-        return `<fieldset class="staff-focus-card"><legend>Helper ${worker.id} focus</legend><div class="staff-focus-tasks">${tasks.map(choice).join('')}</div><p class="staff-focus-divider">Or focus on a product</p><div class="staff-focus-products">${products.map(choice).join('')}</div><p class="staff-focus-note" id="helper-${worker.id}-focus-note">${description}</p></fieldset>`;
+          `<label class="staff-focus-option"><input type="radio" id="helper-${worker.id}-priority-${option.id}" name="helper-${worker.id}-priority" value="${option.id}" data-worker-priority="${worker.id}" data-focus-name="${option.name}" data-focus-description="${option.detail}" aria-label="${option.name}" aria-describedby="helper-${worker.id}-focus-note" ${selected === option.id ? 'checked' : ''}><span class="staff-focus-tile">${option.image}<span>${option.name}</span><span class="staff-focus-check">${icon('check', 14)}</span></span></label>`;
+        const focus = [...tasks, ...products].find((option) => option.id === selected) ?? tasks[0];
+        return `<details class="staff-focus-details" id="helper-${worker.id}-assignment">
+          <summary id="helper-${worker.id}-summary">
+            ${icon('worker', 18)}
+            <span class="staff-helper-summary"><strong>Helper ${worker.id}</strong><small id="helper-${worker.id}-focus">${focus.name}</small></span>
+            <small class="staff-helper-task" id="helper-${worker.id}-task">${staffTaskStatus(state, worker)}</small>
+            ${icon('chevron', 16)}
+          </summary>
+          <fieldset class="staff-focus-card"><legend>Helper ${worker.id} focus</legend><div class="staff-focus-tasks">${tasks.map(choice).join('')}</div><p class="staff-focus-divider">Or focus on a product</p><div class="staff-focus-products">${products.map(choice).join('')}</div><p class="staff-focus-note" id="helper-${worker.id}-focus-note">${focus.detail}</p></fieldset>
+        </details>`;
       })
-      .join('')}</section>`
-  );
+      .join('')}
+  </section>`;
+}
+
+export function cashierReport(state: GameState): string {
+  return state.cashier
+    ? `<section class="business-insight"><strong>Cashier report</strong><p id="cashier-orders-away">Orders served while you were away: ${state.career.cashierAwaySales}</p></section>`
+    : '';
 }
 
 export function productionPanel(state: GameState): string {

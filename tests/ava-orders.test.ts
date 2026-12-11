@@ -5,12 +5,14 @@ import {
   AVA_HANDOFF,
   AVA_HANDOFF_SPOT,
   avaAtHandoff,
+  avaHandoffUnlocked,
   avaOrderAvailable,
   avaOrderById,
   avaRecoverableCount,
 } from '../src/game/data/avaOrders';
 import { FISH_BANK } from '../src/game/data/fishery';
-import { emptyItems } from '../src/game/data/products';
+import { emptyItems, productById } from '../src/game/data/products';
+import { shelfStandSpot } from '../src/game/data/standSpots';
 import { upgradeCost, xpForLevel } from '../src/game/data/upgrades';
 import { GameEngine } from '../src/game/systems/GameEngine';
 import { canStand, clearWalk } from '../src/game/systems/Navigation';
@@ -45,6 +47,62 @@ function stageOrder(engine: GameEngine, id: string): void {
   progress.lastResult = null;
   progress.active = { id: order.id, reserved: emptyItems(), remainingMs: order.durationMs };
 }
+
+describe('Ava shelf pickups', () => {
+  it('uses real shelf stock and basket space, keeping pickups separate from normal restocks across a save', () => {
+    let engine = market();
+    stageOrder(engine, 'kitchen-prep');
+    engine.state.shelves.tomatoPaste = 12;
+    engine.state.inventory.egg = 3;
+    expect(engine.avaOrders.takeFromNearbyShelf('tomatoPaste')).toBe(0);
+
+    engine.state.player = shelfStandSpot(productById('tomatoPaste')!);
+    expect(engine.avaOrders.takeFromNearbyShelf('tomatoPaste')).toBe(5);
+    expect(engine.avaOrders.takeFromNearbyShelf('tomatoPaste')).toBe(0);
+    expect(engine.state.shelves.tomatoPaste).toBe(7);
+    engine = new GameEngine(validateSave(engine.snapshot())!);
+    expect(engine.state.career.avaOrders.active?.carried?.tomatoPaste).toBe(5);
+    expect(engine.inventory.stock('tomatoPaste')).toBe(0);
+    expect(engine.state.inventory.tomatoPaste).toBe(5);
+
+    atRoadside(engine);
+    engine.update(300);
+    expect(engine.state.career.avaOrders.active?.reserved).toMatchObject({
+      tomatoPaste: 5,
+      egg: 3,
+    });
+    expect(engine.state.money).toBe(100);
+
+    engine.state.player = shelfStandSpot(productById('tomatoPaste')!);
+    expect(engine.avaOrders.takeFromNearbyShelf('tomatoPaste')).toBe(3);
+    engine.state.player = shelfStandSpot(productById('egg')!);
+    engine.state.shelves.egg = 6;
+    expect(engine.avaOrders.takeFromNearbyShelf('egg')).toBe(3);
+    atRoadside(engine);
+    engine.update(300);
+    expect(engine.state.money).toBe(305);
+    expect(engine.state.career.avaOrders.lastResult?.status).toBe('delivered');
+  });
+
+  it('makes undelivered pickups regular inventory when the order expires and returns table goods separately', () => {
+    const engine = market(true);
+    stageOrder(engine, 'community-dinner');
+    const active = engine.state.career.avaOrders.active!;
+    active.reserved.tomatoPaste = 4;
+    active.remainingMs = 500;
+    engine.state.player = shelfStandSpot(productById('corn')!);
+    engine.state.shelves.corn = 10;
+    expect(engine.avaOrders.takeFromNearbyShelf('corn')).toBe(8);
+    expect(engine.inventory.stock('corn')).toBe(0);
+    engine.update(500);
+    expect(engine.state.money).toBe(100);
+    expect(engine.inventory.stock('corn')).toBe(1);
+    expect(engine.state.inventory.corn).toBe(7);
+    expect(engine.state.career.avaOrders.lastResult?.recoverable.tomatoPaste).toBe(4);
+    atRoadside(engine);
+    expect(engine.avaOrders.reclaim()).toBe(1);
+  });
+});
 
 describe('Ava roadside orders', () => {
   it('waits for an eligible order before starting a refresh or an order timer', () => {
@@ -284,6 +342,56 @@ describe('Ava roadside orders', () => {
       }
     },
   );
+
+  it('refreshes a repeatable breakfast delivery once both products are unlocked', () => {
+    const state = createInitialState();
+    state.upgrades.expansion = 4;
+    state.upgrades.wheatPlots = 1;
+    state.xp = xpForLevel(15);
+    state.totalServed = 320;
+    state.money = 5000;
+    let engine = new GameEngine(validateSave(state)!);
+    const breakfast = avaOrderById('breakfast-delivery')!;
+    expect(engine.purchaseUpgrade('breadOven')).toBe(true);
+    expect(avaHandoffUnlocked(engine.state)).toBe(false);
+    expect(avaOrderAvailable(engine.state, breakfast)).toBe(false);
+    advanceMarket(engine, 40_000);
+    expect(engine.state.career.avaOrders.refreshRemainingMs).toBeNull();
+
+    expect(engine.purchaseUpgrade('dairyMachine')).toBe(true);
+    expect(avaHandoffUnlocked(engine.state)).toBe(true);
+    expect(avaOrderAvailable(engine.state, breakfast)).toBe(true);
+    const cashBeforeDelivery = engine.state.money;
+    engine.update(1);
+    advanceMarket(engine, engine.state.career.avaOrders.refreshRemainingMs!);
+    expect(engine.state.career.avaOrders.active).toMatchObject({
+      id: breakfast.id,
+      remainingMs: 120_000,
+    });
+
+    Object.assign(engine.state.inventory, { bread: 6, cheese: 2 });
+    atRoadside(engine);
+    engine.update(300);
+    expect(engine.state.money).toBe(cashBeforeDelivery);
+    engine = new GameEngine(validateSave(engine.snapshot())!);
+    expect(engine.state.career.avaOrders.active).toMatchObject({
+      id: breakfast.id,
+      reserved: { bread: 6, cheese: 2 },
+      remainingMs: 119_700,
+    });
+    engine.state.inventory.cheese = 2;
+    atRoadside(engine);
+    engine.update(300);
+    expect(engine.state.money).toBe(cashBeforeDelivery + 400);
+    expect(engine.state.career.avaOrders.completed).toEqual([breakfast.id]);
+    expect(engine.state.career.avaOrders.lastResult).toMatchObject({
+      id: breakfast.id,
+      status: 'delivered',
+    });
+    expect(avaOrderAvailable(engine.state, breakfast)).toBe(true);
+    advanceMarket(engine, engine.state.career.avaOrders.refreshRemainingMs!);
+    expect(engine.state.career.avaOrders.active?.id).toBe(breakfast.id);
+  });
 
   it('uses the same curb for pond and bought fish without a cannery', () => {
     const state = createInitialState();

@@ -12,7 +12,7 @@ import { CustomerSystem, distance } from './CustomerSystem';
 import { EconomySystem } from './EconomySystem';
 import { FarmingSystem } from './FarmingSystem';
 import { FisherySystem } from './FisherySystem';
-import { InventorySystem } from './InventorySystem';
+import { InventorySystem, uncommittedItems } from './InventorySystem';
 import { createInitialState } from './SaveSystem';
 import { UpgradeSystem } from './UpgradeSystem';
 import { MachineSystem } from './MachineSystem';
@@ -323,7 +323,7 @@ export class GameEngine {
       }
       if (
         distance(this.state.player, product.shelf) <= GAME_CONFIG.interactionRadius &&
-        this.state.inventory[product.id] > 0 &&
+        uncommittedItems(this.state, product.id) > 0 &&
         this.state.shelves[product.id] >= this.state.shelfCapacities[product.id]
       ) {
         blocked = {

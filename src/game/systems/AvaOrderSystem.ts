@@ -9,9 +9,10 @@ import {
   avaOrderById,
   avaOrderReady,
   avaRecoverableCount,
+  avaShelfPickup,
 } from '../data/avaOrders';
-import { emptyItems } from '../data/products';
-import type { GameEvent, GameState } from '../types';
+import { emptyItems, productById } from '../data/products';
+import type { GameEvent, GameState, ProductId } from '../types';
 import type { EconomySystem } from './EconomySystem';
 import type { InventorySystem } from './InventorySystem';
 
@@ -28,6 +29,26 @@ export class AvaOrderSystem {
     private readonly inventory: InventorySystem,
     private readonly emit: (event: GameEvent) => void,
   ) {}
+
+  takeFromNearbyShelf(product: ProductId): number {
+    const active = this.state.career.avaOrders.active;
+    const pickup = avaShelfPickup(this.state, this.inventory.room);
+    if (!active || !pickup || pickup.product !== product) return 0;
+
+    const moved = this.inventory.takeFromShelf(product, pickup.quantity);
+    if (!moved) return 0;
+    active.carried ??= emptyItems();
+    active.carried[product] += moved;
+    this.state.inventory[product] += moved;
+    this.emit({
+      type: 'stock',
+      text: `+${moved} ${productById(product)!.name}`,
+      ...pickup.shelf,
+      handoff: { actor: 'player', product, action: 'take' },
+      saveImmediately: true,
+    });
+    return moved;
+  }
 
   private updateRefresh(deltaMs: number): number | null {
     const progress = this.state.career.avaOrders;
@@ -80,6 +101,7 @@ export class AvaOrderSystem {
         const needed = Math.max(0, quantity - active.reserved[product]);
         const moved = Math.min(needed, this.state.inventory[product]);
         this.state.inventory[product] -= moved;
+        if (active.carried) active.carried[product] = Math.max(0, active.carried[product] - moved);
         active.reserved[product] += moved;
         unloaded += moved;
       }

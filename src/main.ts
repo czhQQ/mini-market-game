@@ -34,7 +34,14 @@ import { AudioManager } from './game/managers/AudioManager';
 import { GameEngine } from './game/systems/GameEngine';
 import { Hud } from './game/ui/Hud';
 import { icon, productIcon } from './game/ui/icons';
-import { goalsPanel, insightPanel, productionPanel, staffPanel } from './game/ui/BusinessPanels';
+import {
+  cashierReport,
+  goalsPanel,
+  insightPanel,
+  productionPanel,
+  refreshStaffPanel,
+  staffPanel,
+} from './game/ui/BusinessPanels';
 import {
   avaHandoffPanel,
   avaOrdersPanel,
@@ -88,6 +95,9 @@ async function openMarket(): Promise<void> {
     manage: () => showManagement(),
     staff: () => showManagement('staff'),
     avaHandoff: showAvaHandoff,
+    avaShelfPickup: (product) => {
+      if (!paused && engine.avaOrders.takeFromNearbyShelf(product)) hud.update(engine.state);
+    },
     fisherySupplies: showFisherySupplies,
     marketRhythm: () => {
       showManagement('goals');
@@ -637,7 +647,7 @@ async function openMarket(): Promise<void> {
     const dialog = document.querySelector<HTMLDialogElement>('#management-dialog')!;
     const openDetails = new Set(
       [...dialog.querySelectorAll('details[open]')].map(
-        (d) => d.querySelector('summary')?.textContent,
+        (d) => d.id || d.querySelector('summary')?.textContent,
       ),
     );
     const previousFocus = dialog.contains(document.activeElement)
@@ -664,7 +674,7 @@ async function openMarket(): Promise<void> {
       html(`<div class="management-header"><h2>Manage market</h2><button class="icon-button" id="management-close" aria-label="Close management">${icon('close')}</button></div>
     <div class="management-summary"><span>${icon('coin', 18)} <strong id="management-money">$${state.money.toLocaleString()}</strong></span><span>${icon('star', 16)} <span id="management-xp"></span></span><span>${state.workers.length} ${state.workers.length === 1 ? 'helper' : 'helpers'} working</span></div>
     <div class="management-tabs" role="tablist" aria-label="Management categories">${managementTabs.map((entry) => `<button id="management-tab-${entry.id}" role="tab" aria-selected="${entry.id === managementCategory}" aria-controls="management-panel" tabindex="${entry.id === managementCategory ? 0 : -1}" data-category="${entry.id}">${icon(entry.icon, 18)}${entry.title}</button>`).join('')}</div>
-    <div class="management-content" id="management-panel" role="tabpanel" aria-labelledby="management-tab-${managementCategory}" tabindex="0">${managementCategory === 'goals' ? `${marketRhythmPanel(state)}${avaOrdersPanel(state)}${goalsPanel(state)}${rushCard}<details class="future-upgrades"><summary>Player-level roadmap</summary>${progressionOverview()}</details>` : showingStaff ? '' : insightPanel(state)}${managementCategory === 'machines' ? productionPanel(state) : ''}${managementCategory === 'farms' ? fisheryPanel(state) : ''}${showingStaff ? '' : `<p class="management-intro">${tab.subtitle}</p>`}<div class="upgrade-grid">${UPGRADES.filter(
+    <div class="management-content" id="management-panel" role="tabpanel" aria-labelledby="management-tab-${managementCategory}" tabindex="0">${managementCategory === 'goals' ? `${marketRhythmPanel(state)}${avaOrdersPanel(state)}${goalsPanel(state)}${rushCard}<details class="future-upgrades"><summary>Player-level roadmap</summary>${progressionOverview()}</details>` : showingStaff ? '' : insightPanel(state)}${managementCategory === 'machines' ? productionPanel(state) : ''}${managementCategory === 'farms' ? fisheryPanel(state) : ''}${showingStaff ? assignments : `<p class="management-intro">${tab.subtitle}</p>`}${assignments ? '<h3 id="staff-upgrades-heading" tabindex="-1">Hire and upgrade</h3>' : ''}<div class="upgrade-grid">${UPGRADES.filter(
       (upgrade) => upgrade.category === managementCategory,
     )
       .sort(
@@ -703,9 +713,9 @@ async function openMarket(): Promise<void> {
       })
       .join(
         '',
-      )}</div>${assignments ? `<details class="staff-plan-details"><summary>Staff assignments</summary>${assignments}</details>` : ''}</div><div id="management-status" class="management-status" role="status" aria-live="polite">${managementMessage || (state.safePause ? 'Safe pause is on. Your market and timers are paused.' : 'Your market keeps running. Theft is protected while menus are open.')}</div>`);
+      )}</div>${showingStaff ? cashierReport(state) : ''}</div><div id="management-status" class="management-status" role="status" aria-live="polite">${managementMessage || (state.safePause ? 'Safe pause is on. Your market and timers are paused.' : 'Your market keeps running. Theft is protected while menus are open.')}</div>`);
     dialog.querySelectorAll('details').forEach((d) => {
-      d.open = openDetails.has(d.querySelector('summary')?.textContent);
+      d.open = openDetails.has(d.id || d.querySelector('summary')?.textContent);
     });
     managementStateKey = currentManagementStateKey();
     refreshManagementValues(dialog);
@@ -738,6 +748,7 @@ async function openMarket(): Promise<void> {
 
   function refreshManagementValues(dialog: HTMLDialogElement): void {
     const { rush, xp, totalServed } = engine.state;
+    if (managementCategory === 'staff') refreshStaffPanel(dialog, engine.state);
     if (managementCategory === 'farms') refreshFisheryPanel(dialog, engine.state);
     if (managementCategory === 'goals') {
       refreshAvaOrdersPanel(dialog, engine.state);
@@ -819,6 +830,12 @@ async function openMarket(): Promise<void> {
   managementDialog.addEventListener('click', async (event) => {
     const target = event.target as Element;
     const state = engine.state;
+    if (target.closest('#staff-upgrades-link')) {
+      const heading = managementDialog.querySelector<HTMLElement>('#staff-upgrades-heading')!;
+      heading.focus({ preventScroll: true });
+      heading.scrollIntoView({ block: 'start' });
+      return;
+    }
     if (target.closest('#market-rhythm-toggle') && marketRhythmUnlocked(state)) {
       engine.marketRhythm.setEnabled(!state.marketRhythm.enabled);
       runtime.persist();
@@ -983,6 +1000,8 @@ async function openMarket(): Promise<void> {
       );
       if (worker) {
         worker.priority = workerPriority(control.value, engine.state);
+          const focus = managementDialog.querySelector(`#helper-${worker.id}-focus`);
+          if (focus && control.dataset.focusName) focus.textContent = t(control.dataset.focusName);
         const note = managementDialog.querySelector(`#helper-${worker.id}-focus-note`);
         if (note && control.dataset.focusDescription)
           note.textContent = t(control.dataset.focusDescription);

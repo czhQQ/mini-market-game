@@ -88,6 +88,15 @@ function restoreAvaOrders(raw: unknown, state: GameState): CareerState['avaOrder
     order.lines.every(({ product }) => state.unlockedProducts.includes(product))
   ) {
     progress.active = { id: order.id, reserved, remainingMs };
+    const carried = readAvaGoods(active.carried, order);
+    for (const { product, quantity } of order.lines) {
+      carried[product] = Math.min(
+        carried[product],
+        quantity - reserved[product],
+        state.inventory[product],
+      );
+    }
+    if (Object.values(carried).some(Boolean)) progress.active.carried = carried;
     progress.refreshRemainingMs = null;
     progress.lastResult = null;
   } else {

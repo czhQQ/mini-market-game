@@ -44,11 +44,24 @@ export const arabic: Record<string, string> = {
   'Fresh fish purchased.': 'وُضع السمك في السلّة.',
   'Fish for the kitchen': 'سمك لمطبخ الحي',
   'Staff assignments': 'مهام الموظفين',
+  'Hire and upgrade': 'التوظيف والترقية',
+  'Guarding a caught thief': 'يحرس اللص المقبوض عليه',
+  'Buying fish fry': 'يشتري صغار السمك',
+  'Going to the pond': 'يتجه نحو البركة',
+  Harvesting: 'الحصاد',
+  Restocking: 'تعبئة الرف',
+  'Restocking the live fish tank': 'يعبئ حوض الأسماك الحية',
+  'Loading a machine': 'يزوّد الآلة بالمواد',
+  'Collecting finished goods': 'يجمع المنتجات الجاهزة',
+  'Live fish tank is full': 'حوض الأسماك الحية ممتلئ',
+  'Waiting for fish to grow': 'ينتظر نمو الأسماك',
+  'Waiting for fish fry': 'ينتظر وضع صغار السمك',
+  'Waiting for work': 'ينتظر مهمة',
   'Display settings': 'العرض',
   'Sound settings': 'الصوت',
   'Save settings': 'الحفظ',
-  "Build the cannery or seafood department to unlock Ava's orders.":
-    'أنشئ معمل التعليب أو قسم الأسماك لفتح طلبات آفا.',
+  "Build the cannery or seafood department, or unlock bread and cheese, to get Ava's orders.":
+    'أنشئ معمل التعليب أو قسم الأسماك، أو افتح الخبز والجبن، لتتلقى طلبات آفا.',
   'Deliver an order to unlock this.': 'سلّم طلبًا لفتح هذا الرف.',
   'Move down': 'التحرك للأسفل',
   'Move left': 'التحرك لليسار',
@@ -314,10 +327,14 @@ export const arabic: Record<string, string> = {
     'بانتظار طلب آفا التالي. يبدأ العد التنازلي عند ظهور الطلب.',
   'Carry your goods to the roadside table and stop to unload.':
     'احمل بضائعك إلى الطاولة بجانب الطريق وتوقف لتفريغها.',
+  'Pick up for Ava': 'خذ البضائع لآفا',
+  'Pick up goods from their shelves, then carry them to the roadside table and stop to unload.':
+    'خذ البضائع من رفوفها، ثم احملها إلى الطاولة بجانب الطريق وتوقف لتفريغها.',
   'Deliver every item before time runs out to get paid.':
     'سلّم كل البضائع قبل انتهاء المهلة لتحصل على المقابل.',
   'Kitchen prep': 'تجهيز مطبخ الحي',
   'Community dinner': 'عشاء الحي',
+  'Breakfast delivery': 'توصيل الإفطار',
   "Build the cannery to take Ava's orders.": 'أنشئ معمل التعليب لتتمكن من قبول طلبات آفا.',
   'Bring the required goods to the table by the entrance.':
     'أحضر السلع المطلوبة إلى الطاولة عند المدخل.',
@@ -1027,6 +1044,9 @@ export const arabicPatterns: Array<[string, string]> = [
   ['{0} walkouts', 'زبائن غادروا دون شراء: {0}'],
   ['${0} lifetime earnings', 'إجمالي الأرباح: ${0}'],
   ['Helper {0} focus', 'أولوية المساعد {0}'],
+  ['Helper {0}', 'المساعد {0}'],
+  ['Waiting for room for {0} fish', 'ينتظر مساحة لـ{0} أسماك'],
+  ['Need ${0} to buy fish fry', 'يتطلب شراء صغار السمك ${0}'],
   ['Keep the {0} shelf supplied.', 'حافظ على مخزون رف {0}.'],
   ['Raise perch · ${0}/batch', 'تربية سمك الفرخ · ${0} لكل دفعة'],
   [

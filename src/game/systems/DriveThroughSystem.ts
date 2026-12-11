@@ -3,7 +3,7 @@ import { PRODUCTS, emptyItems, productById } from '../data/products';
 import type { DriveThroughOrder, GameEvent, GameState, ItemCounts, ProductId } from '../types';
 import { EconomySystem } from './EconomySystem';
 import { distance } from './CustomerSystem';
-import { InventorySystem } from './InventorySystem';
+import { InventorySystem, uncommittedItems } from './InventorySystem';
 import { awardSaleXp } from './ProgressionSystem';
 import { DriveRunnerSystem } from './DriveRunnerSystem';
 
@@ -103,7 +103,7 @@ export class DriveThroughSystem {
 
   private canLoadManually(order: DriveThroughOrder, product: ProductId): boolean {
     return (
-      this.state.inventory[product] > 0 &&
+      uncommittedItems(this.state, product) > 0 &&
       driveThroughRemaining(order, product) > this.runner.carriedFor(order, product)
     );
   }

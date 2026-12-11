@@ -211,6 +211,9 @@ export const soraniPatterns: Array<[string, string]> = [
   ['{0} walkouts', '{0} کڕیاری بەجێهێشتوو'],
   ['${0} lifetime earnings', '${0} کۆی داهات'],
   ['Helper {0} focus', 'پێشینەی کاری یاریدەدەری {0}'],
+  ['Helper {0}', 'یاریدەدەری {0}'],
+  ['Waiting for room for {0} fish', 'چاوەڕێی شوێن بۆ {0} ماسی'],
+  ['Need ${0} to buy fish fry', '${0} پێویستە بۆ کڕینی ماسیی بچووک'],
   ['Keep the {0} shelf supplied.', 'ڕەفی {0} پڕ ڕابگرە.'],
   ['Raise perch · ${0}/batch', 'پەروەردەی ماسیی پێرچ · ${0} بۆ هەر جارێک'],
   [

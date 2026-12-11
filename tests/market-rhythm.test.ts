@@ -49,10 +49,10 @@ describe('automatic shop rhythm', () => {
       theme: ['tomatoPaste', 'grilledCorn'],
       remainingMs: 1,
     });
-    expect(marketArrivalMultiplier(state)).toBe(0.69);
+    expect(marketArrivalMultiplier(state)).toBe(1);
     expect(marketFeaturedProducts(state)).toEqual([]);
     marketRhythm.update(1);
-    expect(marketArrivalMultiplier(state)).toBe(1.28);
+    expect(marketArrivalMultiplier(state)).toBe(1.48);
     expect(marketFeaturedProducts(state)).toEqual(['tomatoPaste', 'grilledCorn']);
 
     marketRhythm.update(MARKET_RHYTHM.peakMs);
@@ -66,7 +66,7 @@ describe('automatic shop rhythm', () => {
         revenue: 0,
       },
     });
-    expect(marketArrivalMultiplier(state)).toBe(0.68);
+    expect(marketArrivalMultiplier(state)).toBe(0.35);
     expect(marketFeaturedProducts(state)).toEqual([]);
     marketRhythm.update(MARKET_RHYTHM.recoveryMs);
     expect(marketRhythmView(state)).toMatchObject({
@@ -74,6 +74,21 @@ describe('automatic shop rhythm', () => {
       remainingMs: MARKET_RHYTHM.prepareMs,
       theme: ['cheese', 'bread'],
     });
+  });
+
+  it('budgets at least ordinary arrival demand across a complete peak cycle', () => {
+    const { state, marketRhythm } = establishedShop();
+    const phaseDurations = [
+      MARKET_RHYTHM.prepareMs,
+      MARKET_RHYTHM.peakMs,
+      MARKET_RHYTHM.recoveryMs,
+    ];
+    let arrivalDemand = 0;
+    for (const duration of phaseDurations) {
+      arrivalDemand += duration * marketArrivalMultiplier(state);
+      marketRhythm.update(duration);
+    }
+    expect(arrivalDemand).toBeGreaterThanOrEqual(phaseDurations.reduce<number>((a, b) => a + b, 0));
   });
 
   it('restores the exact theme order and unfinished totals, and respects a saved opt-out', () => {

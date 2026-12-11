@@ -12,6 +12,8 @@ import type { GameState, ProductId } from '../types';
 import { icon, productIcon } from './icons';
 
 const waitingForAva = "Waiting for Ava's next order. The timer starts when it appears.";
+const carryForAva =
+  'Pick up goods from their shelves, then carry them to the roadside table and stop to unload.';
 
 export function avaClock(milliseconds: number): string {
   const seconds = Math.max(0, Math.ceil(milliseconds / 1000));
@@ -115,7 +117,7 @@ export function avaOrdersPanel(state: GameState): string {
   const heading = `<h3 id="ava-orders-heading">${icon('basket', 18)} <span>Ava's orders</span></h3>`;
   if (!avaHandoffUnlocked(state)) {
     return state.totalServed >= 10
-      ? `<section class="ava-orders ava-orders-locked" aria-labelledby="ava-orders-heading">${heading}<p>Build the cannery or seafood department to unlock Ava's orders.</p></section>`
+      ? `<section class="ava-orders ava-orders-locked" aria-labelledby="ava-orders-heading">${heading}<p>Build the cannery or seafood department, or unlock bread and cheese, to get Ava's orders.</p></section>`
       : '';
   }
 
@@ -147,7 +149,7 @@ export function avaOrdersPanel(state: GameState): string {
       <p id="ava-handoff-location">At the end of the third crossroad on the left side of the farm.</p>
       <button class="primary-button" type="button" id="ava-directions" aria-describedby="ava-handoff-location">Find delivery table</button>
     </div>
-    ${recoverable ? '' : `<p>${order ? 'Carry your goods to the roadside table and stop to unload.' : waitingForAva}</p>`}
+    ${recoverable ? '' : `<p>${order ? carryForAva : waitingForAva}</p>`}
     ${orderCards ? `<div class="ava-cards">${orderCards}</div>` : ''}
     ${comboDisplayCard(state)}
     <div class="ava-card ava-display">
@@ -179,7 +181,7 @@ export function avaHandoffPanel(state: GameState): string {
     ${feedback}
     <div class="ava-card-title"><h3>Ava · ${order.title}</h3><strong class="ava-amount">$${order.payout}</strong></div>
     ${orderTimer(active.remainingMs)}
-    <p>Carry your goods to the roadside table and stop to unload.</p>
+    <p>${carryForAva}</p>
     ${reservedGoods(state, order, true)}
     <small>Deliver every item before time runs out to get paid.</small>`;
 }

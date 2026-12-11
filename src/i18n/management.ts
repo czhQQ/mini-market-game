@@ -59,11 +59,24 @@ export const managementCopy: Record<string, string> = {
   'Fresh fish purchased.': 'ماسییە تازەکان خرانە سەبەتەوە.',
   'Fish for the kitchen': 'ماسی بۆ چێشتخانە',
   'Staff assignments': 'دابەشکردنی ئەرکی کارمەندان',
+  'Hire and upgrade': 'دامەزراندن و بەرزکردنەوە',
+  'Guarding a caught thief': 'چاودێریی دزە گیراوەکە',
+  'Buying fish fry': 'کڕینی ماسیی بچووک',
+  'Going to the pond': 'بەرەو حەوزی ماسی',
+  Harvesting: 'دروێنەکردن',
+  Restocking: 'پڕکردنەوەی ڕەفە',
+  'Restocking the live fish tank': 'پڕکردنەوەی قاپی ماسیی زیندوو',
+  'Loading a machine': 'خستنە ناو ئامێر',
+  'Collecting finished goods': 'کۆکردنەوەی بەرهەمی ئامادە',
+  'Live fish tank is full': 'قاپی ماسیی زیندوو پڕە',
+  'Waiting for fish to grow': 'چاوەڕێی گەورەبوونی ماسی',
+  'Waiting for fish fry': 'چاوەڕێی ماسیی بچووک',
+  'Waiting for work': 'چاوەڕێی کار',
   'Display settings': 'ڕێکخستنەکانی پیشاندان',
   'Sound settings': 'ڕێکخستنەکانی دەنگ',
   'Save settings': 'ڕێکخستنەکانی پاشەکەوت',
-  "Build the cannery or seafood department to unlock Ava's orders.":
-    'کارگەی قوتی یان بەشی ماسی دروست بکە تا داواکارییەکانی ئاڤا بکرێنەوە.',
+  "Build the cannery or seafood department, or unlock bread and cheese, to get Ava's orders.":
+    'کارگەی قوتی یان بەشی ماسی دروست بکە، یان نان و پەنیر بکەرەوە تا داواکارییەکانی ئاڤا وەربگریت.',
   'Deliver an order to unlock this.': 'داواکارییەک ڕادەست بکە بۆ ئەوەی ئەمە بکەیتەوە.',
   'Make room to grow.': 'شوێن بۆ گەشەکردن بکەرەوە.',
   'Close management': 'داخستنی بەڕێوەبردن',
@@ -252,10 +265,14 @@ export const managementCopy: Record<string, string> = {
     'چاوەڕێی داواکاریی داهاتووی ئاڤا. کات کاتێک دەست پێ دەکات کە داواکاری دەردەکەوێت.',
   'Carry your goods to the roadside table and stop to unload.':
     'کاڵاکانت ببە بۆ مێزی کەنار ڕێگا و بوەستە تا دابەزێنرێن.',
+  'Pick up for Ava': 'کاڵا بۆ ئاڤا هەڵبگرە',
+  'Pick up goods from their shelves, then carry them to the roadside table and stop to unload.':
+    'کاڵاکان لە ڕەفەکان هەڵبگرە، بیانبە بۆ مێزی کەنار ڕێگا و بوەستە تا دابەزێنرێن.',
   'Deliver every item before time runs out to get paid.':
     'پێش تەواوبوونی کات هەموو کاڵاکان ڕادەست بکە تا پارە وەربگریت.',
   'Kitchen prep': 'ئامادەکاریی چێشتخانە',
   'Community dinner': 'نانی ئێوارەی گەڕەک',
+  'Breakfast delivery': 'گەیاندنی نانی بەیانی',
   "Build the cannery to take Ava's orders.":
     'کارگەی قوتی دروست بکە تا بتوانیت داواکاریی ئاڤا وەربگریت.',
   'Bring the required goods to the table by the entrance.':

@@ -39,7 +39,7 @@ import type {
 } from '../../types';
 import { createChicken, createCow, createProduce } from '../Models';
 import { addMarketProp, marketInstances } from '../MarketArt';
-import { itemCount } from '../../systems/InventorySystem';
+import { itemCount, uncommittedItems } from '../../systems/InventorySystem';
 import { SHOP_THEME_PALETTES } from '../shopThemes';
 import { block, disc, label, material, PALETTE as C, ring, sphere } from './WorldKit';
 import type { WorldLabel } from './WorldKit';
@@ -148,7 +148,9 @@ export class StoreDisplays {
       );
       this.updateStand(
         this.fishery.tank,
-        seafood && state.inventory.fish > 0 && state.shelves.fish < state.shelfCapacities.fish,
+        seafood &&
+          uncommittedItems(state, 'fish') > 0 &&
+          state.shelves.fish < state.shelfCapacities.fish,
         state.player,
         FISH_TANK,
         GAME_CONFIG.interactionRadius,
@@ -169,7 +171,7 @@ export class StoreDisplays {
         visual.stand,
         areaOpen &&
           unlocked &&
-          state.inventory[product.id] > 0 &&
+          uncommittedItems(state, product.id) > 0 &&
           state.shelves[product.id] < state.shelfCapacities[product.id],
         state.player,
         product.shelf,
@@ -228,7 +230,7 @@ export class StoreDisplays {
         visual.stand,
         state.upgrades.expansion >= machine.area &&
           level > 0 &&
-          ((state.inventory[machine.input] > 0 && data.input < machine.bufferCapacity) ||
+          ((uncommittedItems(state, machine.input) > 0 && data.input < machine.bufferCapacity) ||
             (data.output > 0 && playerHasRoom)),
         state.player,
         machine.position,

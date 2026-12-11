@@ -45,11 +45,11 @@ describe('forecasted demand', () => {
     });
   });
 
-  it('gives the store time to prepare and does not stack the manual rush boost', () => {
+  it('keeps ordinary traffic during preparation and does not stack the manual rush boost', () => {
     const engine = market();
-    engine.customers.update(4000);
+    engine.customers.update(2800);
     expect(engine.state.customers).toHaveLength(0);
-    engine.customers.update(200);
+    engine.customers.update(100);
     expect(engine.state.customers).toHaveLength(1);
 
     const rush = market();
