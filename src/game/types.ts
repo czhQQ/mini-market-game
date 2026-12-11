@@ -305,6 +305,10 @@ export interface KitchenChef {
   hired: boolean;
   target: 2 | 4;
   job: KitchenJob | null;
+  position: Vec2;
+  phase: 'idle' | 'collecting' | 'returning' | 'stocking';
+  ingredients: ItemCounts;
+  portions: number;
 }
 
 export interface HotFoodState {
@@ -316,6 +320,7 @@ export interface HotFoodState {
   staged: ItemCounts;
   ready: Record<HotFoodDish, number>;
   manualJob: KitchenJob | null;
+  playerTray: { dish: HotFoodDish; quantity: number } | null;
   chefs: Record<HotFoodDish, KitchenChef>;
   pantryCorn: number;
   reserveCorn: number;

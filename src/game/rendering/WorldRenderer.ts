@@ -21,9 +21,14 @@ import {
 import type { BufferGeometry, Material, Texture } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GAME_CONFIG } from '../data/gameConfig';
-import { HOT_FOOD, HOT_FOOD_MENU } from '../data/hotFood';
+import { HOT_FOOD_MENU } from '../data/hotFood';
 import { kitchenCookingProgress } from './world/kitchenMotion';
-import { KITCHEN_LAYOUT, KITCHEN_STATIONS } from '../data/kitchenLayout';
+import {
+  HOT_FOOD_RETAIL_BOUNDS,
+  HOT_FOOD_SHELVES,
+  KITCHEN_LAYOUT,
+  KITCHEN_STATIONS,
+} from '../data/kitchenLayout';
 import { AVA_DISPLAY, AVA_HANDOFF, avaHandoffUnlocked, avaOrderReady } from '../data/avaOrders';
 import { REGULARS, SHOP_STYLES } from '../data/career';
 import { availableCartCount, hasReturnedCart } from '../data/carts';
@@ -58,9 +63,10 @@ import { createShopThemeDecor } from './world/ShopThemeDecor';
 import { createAvaDisplay, createAvaHandoff } from './world/AvaFurniture';
 import { createComboDisplay } from './world/ComboDisplay';
 import {
-  createHotFoodCounter,
+  createHotFoodShelf,
   createHotFoodDish,
   createKitchenChef,
+  createKitchenTray,
   createKitchenWorkbench,
 } from './world/HotFoodCounter';
 import { cartRackCenter, cartRackLayout, cartRackOffset } from './world/CartParking';
@@ -178,6 +184,8 @@ export class WorldRenderer {
   readonly scene = new Scene();
   readonly camera = new OrthographicCamera();
   private readonly player: CharacterModel;
+  private readonly playerKitchenTray: ReturnType<typeof createKitchenTray>;
+  private readonly playerCargo: Group;
   private readonly cashier: CharacterModel;
   private readonly customers: CustomerVisual[] = [];
   private readonly regularGreetings = new Map<number, number>();
@@ -225,7 +233,7 @@ export class WorldRenderer {
   private readonly closedRear: Group;
   private kitchen?: {
     group: Group;
-    counter: ReturnType<typeof createHotFoodCounter>;
+    shelves: Array<ReturnType<typeof createHotFoodShelf>>;
     stations: Array<{
       dish: HotFoodDish;
       bench: ReturnType<typeof createKitchenWorkbench>;
@@ -314,6 +322,9 @@ export class WorldRenderer {
     this.player = createCharacter('player', C.green);
     this.player.group.scale.setScalar(1.2);
     this.player.group.position.copy(toWorld(GAME_CONFIG.playerStart));
+    this.playerCargo = this.player.group.getObjectByName('carried-produce') as Group;
+    this.playerKitchenTray = createKitchenTray(HOT_FOOD_MENU);
+    this.playerCargo.parent!.add(this.playerKitchenTray.group);
     this.scene.add(this.player.group);
     this.cashDisplays = new CashSecurityDisplays(this.scene, this.player.group);
     const playerMarker = ring(this.scene, 0.28, C.white, 0.03);
@@ -471,8 +482,13 @@ export class WorldRenderer {
     const moving = Math.hypot(dx, dy) > 0.03;
     this.player.group.position.copy(toWorld(state.player));
     if (moving) this.player.setFacing(dx, dy);
-    this.player.setInventory(state.inventory);
+    const tray = state.hotFood.playerTray;
+    this.player.setInventory(tray ? { bread: 1 } : state.inventory);
     this.player.animate(timeMs, moving);
+    this.playerCargo.visible =
+      !tray && Object.values(state.inventory).some((quantity) => quantity > 0);
+    this.playerKitchenTray.group.position.copy(this.playerCargo.position);
+    this.playerKitchenTray.update(tray?.dish ?? null, tray?.quantity ?? 0);
     this.previousPlayer = { ...state.player };
     const marker = this.scene.getObjectByName('player-marker')!;
     marker.position.set(this.player.group.position.x, 0.079, this.player.group.position.z);
@@ -1049,10 +1065,61 @@ export class WorldRenderer {
     }
     for (const [index, wall] of KITCHEN_WALLS.entries())
       this.drawStoreWall(shell, wall, index === 0 ? 0.95 : 0.43);
+    const retail = HOT_FOOD_RETAIL_BOUNDS;
+    const retailCenter = toWorld({
+      x: (retail.left + retail.right) / 2,
+      y: (retail.top + retail.bottom) / 2,
+    });
+    block(
+      shell,
+      retailCenter.x,
+      0.073,
+      retailCenter.z,
+      (retail.right - retail.left) / 100,
+      0.015,
+      (retail.bottom - retail.top) / 100,
+      0xead29f,
+    );
+    for (const x of [retail.left + 5, retail.right - 5]) {
+      const edge = toWorld({ x, y: (retail.top + retail.bottom) / 2 });
+      block(
+        shell,
+        edge.x,
+        0.085,
+        edge.z,
+        0.025,
+        0.008,
+        (retail.bottom - retail.top - 9) / 100,
+        0xb78850,
+      );
+    }
     this.batchStaticWorld(shell);
-    const counter = createHotFoodCounter();
-    counter.group.position.copy(toWorld(HOT_FOOD.position));
-    group.add(shell, counter.group);
+    const retailSign = label(group, 'Hot food', 1.02, 0.26, {
+      id: 'hot-food:section',
+      kind: 'area',
+      mount: 'billboard',
+      foreground: '#fff8e8',
+      background: '#83533b',
+      border: false,
+    });
+    retailSign.object.position.set(retailCenter.x, 0.58, retailCenter.z + 0.25);
+    const kitchenSign = label(group, 'Open kitchen', 1.14, 0.23, {
+      id: 'kitchen:area',
+      kind: 'area',
+      mount: 'billboard',
+      foreground: '#fff8e8',
+      background: '#526758',
+      border: false,
+    });
+    const kitchenEntrance = toWorld(KITCHEN_LAYOUT.playerSpot);
+    kitchenSign.object.position.set(kitchenEntrance.x, 0.36, kitchenEntrance.z);
+    const shelves = HOT_FOOD_MENU.map((dish) => {
+      const shelf = createHotFoodShelf(dish);
+      shelf.group.position.copy(toWorld(HOT_FOOD_SHELVES[dish].position));
+      group.add(shelf.group);
+      return shelf;
+    });
+    group.add(shell);
     const stations = HOT_FOOD_MENU.map((dish) => {
       const station = KITCHEN_STATIONS[dish];
       const bench = createKitchenWorkbench(dish);
@@ -1063,7 +1130,7 @@ export class WorldRenderer {
       return { dish, bench, chef };
     });
     this.scene.add(group);
-    return { group, counter, stations };
+    return { group, shelves, stations };
   }
 
   private updateKitchen(state: GameState, time: number): void {
@@ -1075,12 +1142,15 @@ export class WorldRenderer {
     if (!kitchen) return;
     kitchen.group.visible = open;
     if (!open) return;
-    kitchen.counter.update(state);
+    for (const shelf of kitchen.shelves) shelf.update(state);
     for (const { dish, bench, chef } of kitchen.stations) {
       const staff = state.hotFood.chefs[dish];
       const chefProgress = kitchenCookingProgress(state, dish, 'chef');
-      bench.update(time, chefProgress ?? kitchenCookingProgress(state, dish, 'player'));
-      chef.update(time, staff.hired, chefProgress);
+      const ready =
+        state.hotFood.ready[dish] + (dish === 'grilledCorn' ? state.hotFood.reserveCorn : 0);
+      bench.update(time, chefProgress ?? kitchenCookingProgress(state, dish, 'player'), ready);
+      chef.group.position.copy(toWorld(staff.position));
+      chef.update(time, staff, chefProgress);
     }
   }
 

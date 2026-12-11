@@ -3,8 +3,7 @@ import { AVA_DISPLAY, AVA_HANDOFF, avaHandoffUnlocked } from './avaOrders';
 import { BREAKFAST_COMBO } from './comboDisplay';
 import { GAME_CONFIG } from './gameConfig';
 import { FISH_POND, fisheryUnlocked } from './fishery';
-import { HOT_FOOD } from './hotFood';
-import { KITCHEN_LAYOUT, KITCHEN_STATIONS } from './kitchenLayout';
+import { HOT_FOOD_SHELVES, KITCHEN_LAYOUT, KITCHEN_STATIONS } from './kitchenLayout';
 import { MACHINES } from './machines';
 import { PRODUCTS, shelfBuilt } from './products';
 import type { GameState, Vec2 } from '../types';
@@ -108,7 +107,8 @@ export function worldSolids(state: GameState): Rect[] {
   if (state.career.avaOrders.displayPurchased) solids.push(rectangle(AVA_DISPLAY, 64, 38));
   if (state.comboDisplay.purchased) solids.push(rectangle(BREAKFAST_COMBO.position, 64, 38));
   if (state.hotFood.purchased) {
-    solids.push(rectangle(HOT_FOOD.position, HOT_FOOD.halfWidth, HOT_FOOD.halfDepth));
+    for (const { position, halfWidth, halfDepth } of Object.values(HOT_FOOD_SHELVES))
+      solids.push(rectangle(position, halfWidth, halfDepth));
     for (const { center } of Object.values(KITCHEN_STATIONS))
       solids.push(rectangle(center, KITCHEN_LAYOUT.prepHalfWidth, KITCHEN_LAYOUT.prepHalfDepth));
     solids.push(...ORIGINAL_NORTH_BOUNDARY);

@@ -13,13 +13,20 @@ import {
   hotFoodStationAt,
   hotFoodUnlocked,
 } from '../data/hotFood';
+import { HOT_FOOD_SHELVES, KITCHEN_STATIONS } from '../data/kitchenLayout';
 import { productById } from '../data/products';
+import { shelfStandSpot } from '../data/standSpots';
 import { upgradeAvailable, upgradeCost } from '../data/upgrades';
-import type { GameEvent, GameState, HotFoodDish, ProductId } from '../types';
+import type { GameEvent, GameState, HotFoodDish, ProductId, Vec2 } from '../types';
 import type { EconomySystem } from './EconomySystem';
 import type { InventorySystem } from './InventorySystem';
+import { walkRoute } from './Navigation';
+
+const CHEF_SPEED = 180;
 
 export class HotFoodSystem {
+  private readonly chefRoutes = new Map<HotFoodDish, { target: Vec2; steps: Vec2[] }>();
+
   constructor(
     private readonly state: GameState,
     private readonly economy: EconomySystem,
@@ -110,8 +117,8 @@ export class HotFoodSystem {
     this.state.inventory[product] -= quantity;
   }
 
-  private changed(text: string): void {
-    this.emit({ type: 'stock', text, ...HOT_FOOD.position, saveImmediately: true });
+  private changed(text: string, position: Vec2 = HOT_FOOD.position): void {
+    this.emit({ type: 'stock', text, ...position, saveImmediately: true });
   }
 
   stageIngredients(dish: HotFoodDish): number {
@@ -161,11 +168,6 @@ export class HotFoodSystem {
     if (!hotFood.purchased) return;
     hotFood.reserveCorn += this.state.returnedStock.grilledCorn;
     this.state.returnedStock.grilledCorn = 0;
-    if (hotFood.reserveCorn) {
-      const moved = Math.min(hotFood.reserveCorn, hotFoodShelvedRoom(this.state, 'grilledCorn'));
-      hotFood.stock.grilledCorn += moved;
-      hotFood.reserveCorn -= moved;
-    }
     const manual = hotFood.manualJob;
     if (manual) {
       manual.remainingMs = Math.max(0, manual.remainingMs - deltaMs);
@@ -180,46 +182,145 @@ export class HotFoodSystem {
 
   private updateChef(dish: HotFoodDish, deltaMs: number): void {
     const hotFood = this.state.hotFood;
-    const { stock } = hotFood;
     const chef = hotFood.chefs[dish];
     if (!chef.hired) return;
-    const needed = Math.max(0, chef.target - stock[dish]);
     if (chef.job) {
-      const job = chef.job;
-      job.remainingMs = Math.max(0, job.remainingMs - deltaMs);
-      if (job.remainingMs || !needed) return;
-      const moved = Math.min(job.quantity, hotFoodShelvedRoom(this.state, dish), needed);
-      stock[dish] += moved;
-      job.quantity -= moved;
-      if (!job.quantity) chef.job = null;
+      chef.job.remainingMs = Math.max(0, chef.job.remainingMs - deltaMs);
+      if (!chef.job.remainingMs) {
+        chef.portions = chef.job.quantity;
+        chef.job = null;
+        chef.phase = 'stocking';
+      }
       return;
     }
 
-    if (!needed || !hotFoodDishUnlocked(this.state, dish)) return;
+    const needed = Math.min(
+      Math.max(0, chef.target - hotFood.stock[dish]),
+      hotFoodShelvedRoom(this.state, dish),
+    );
+    if (chef.phase === 'stocking') {
+      const shelf = HOT_FOOD_SHELVES[dish];
+      if (!this.walkChef(dish, shelf.stockSpot, deltaMs)) return;
+      const moved = Math.min(chef.portions, needed);
+      hotFood.stock[dish] += moved;
+      chef.portions -= moved;
+      chef.phase = 'returning';
+      if (moved) this.changed('Kitchen portions stocked', shelf.position);
+      return;
+    }
+
+    if (chef.phase === 'returning') {
+      if (this.walkChef(dish, KITCHEN_STATIONS[dish].chefSpot, deltaMs)) chef.phase = 'idle';
+      return;
+    }
+
+    if (!needed || !hotFoodDishUnlocked(this.state, dish)) {
+      if (chef.phase === 'collecting') chef.phase = 'returning';
+      return;
+    }
+    if (chef.phase === 'idle' && dish === 'grilledCorn' && !chef.portions && hotFood.reserveCorn) {
+      chef.portions = Math.min(hotFood.reserveCorn, needed, 2);
+      hotFood.reserveCorn -= chef.portions;
+    }
+    if (chef.portions) {
+      chef.phase = 'stocking';
+      return;
+    }
+
     const recipe = HOT_FOOD_DISHES[dish].ingredients;
+    if (dish === 'grilledCorn' && chef.phase === 'idle') {
+      const fromPantry = Math.min(
+        Math.max(0, Math.min(needed, 2) - chef.ingredients.corn),
+        hotFood.pantryCorn,
+      );
+      hotFood.pantryCorn -= fromPantry;
+      chef.ingredients.corn += fromPantry;
+    }
     const quantity = Math.min(
       2,
       needed,
-      hotFoodShelvedRoom(this.state, dish),
-      ...recipe.map((id) => this.state.shelves[id] + (id === 'corn' ? hotFood.pantryCorn : 0)),
+      ...recipe.map((id) => chef.ingredients[id] + this.state.shelves[id]),
     );
-    if (quantity <= 0) return;
-    for (const id of recipe) {
-      const fromPantry = id === 'corn' ? Math.min(quantity, hotFood.pantryCorn) : 0;
-      hotFood.pantryCorn -= fromPantry;
-      this.inventory.takeFromShelf(id, quantity - fromPantry);
+    if (quantity <= 0) {
+      if (chef.phase === 'collecting') chef.phase = 'returning';
+      return;
     }
+    const missing = recipe.find((id) => chef.ingredients[id] < quantity);
+    if (missing) {
+      chef.phase = 'collecting';
+      const pickup = shelfStandSpot(productById(missing)!, 65);
+      if (this.walkChef(dish, pickup, deltaMs)) {
+        chef.ingredients[missing] += this.inventory.takeFromShelf(
+          missing,
+          quantity - chef.ingredients[missing],
+        );
+        if (recipe.every((id) => chef.ingredients[id] >= quantity)) chef.phase = 'returning';
+      }
+      return;
+    }
+    if (chef.phase === 'collecting') {
+      chef.phase = 'returning';
+      return;
+    }
+    for (const id of recipe) chef.ingredients[id] -= quantity;
     chef.job = { dish, quantity, remainingMs: hotFoodCookMs(this.state, dish) };
+  }
+
+  private walkChef(dish: HotFoodDish, target: Vec2, deltaMs: number): boolean {
+    const position = this.state.hotFood.chefs[dish].position;
+    if (position.x === target.x && position.y === target.y) return true;
+    let route = this.chefRoutes.get(dish);
+    if (route?.target.x !== target.x || route.target.y !== target.y) {
+      route = { target, steps: walkRoute(this.state, position, target, 'manager') };
+      this.chefRoutes.set(dish, route);
+    }
+    let distanceLeft = (CHEF_SPEED * deltaMs) / 1000;
+    while (distanceLeft > 0 && route.steps.length) {
+      const step = route.steps[0];
+      const dx = step.x - position.x;
+      const dy = step.y - position.y;
+      const distance = Math.hypot(dx, dy);
+      if (distance <= distanceLeft) {
+        position.x = step.x;
+        position.y = step.y;
+        route.steps.shift();
+        distanceLeft -= distance;
+      } else {
+        position.x += (dx * distanceLeft) / distance;
+        position.y += (dy * distanceLeft) / distance;
+        return false;
+      }
+    }
+    if (!route.steps.length) this.chefRoutes.delete(dish);
+    return position.x === target.x && position.y === target.y;
+  }
+
+  pickUpDish(dish: HotFoodDish): number {
+    const hotFood = this.state.hotFood;
+    if (hotFood.playerTray || hotFoodStationAt(this.state) !== dish) return 0;
+    const fromReady = Math.min(HOT_FOOD.batchSize, hotFood.ready[dish]);
+    const fromReserve =
+      dish === 'grilledCorn' ? Math.min(HOT_FOOD.batchSize - fromReady, hotFood.reserveCorn) : 0;
+    const quantity = fromReady + fromReserve;
+    if (!quantity) return 0;
+    hotFood.ready[dish] -= fromReady;
+    hotFood.reserveCorn -= fromReserve;
+    hotFood.playerTray = { dish, quantity };
+    this.changed('Kitchen portions picked up', KITCHEN_STATIONS[dish].center);
+    return quantity;
   }
 
   stockDish(dish: HotFoodDish): number {
     if (!canPlateAtHotFood(this.state, dish)) return 0;
     const hotFood = this.state.hotFood;
-    const moved = Math.min(hotFood.ready[dish], hotFoodShelvedRoom(this.state, dish));
+    const tray = hotFood.playerTray;
+    if (tray?.dish !== dish) return 0;
+    const moved = Math.min(tray.quantity, hotFoodShelvedRoom(this.state, dish));
     if (!moved) return 0;
-    hotFood.ready[dish] -= moved;
+    tray.quantity -= moved;
     hotFood.stock[dish] += moved;
-    this.changed('Kitchen portions stocked');
+    if (!tray.quantity) hotFood.playerTray = null;
+    this.changed('Kitchen portions stocked', HOT_FOOD_SHELVES[dish].position);
     return moved;
   }
 

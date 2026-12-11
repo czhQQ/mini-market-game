@@ -115,6 +115,14 @@ async function openMarket(): Promise<void> {
     hotFoodPickup: (product) => {
       if (!paused && engine.hotFood.takeFromNearbyShelf(product)) hud.update(engine.state);
     },
+    hotFoodShelf: (dish, nearby) => {
+      if (paused) return;
+      if (!nearby) runtime.showHotFoodShelf(dish);
+      else if (engine.hotFood.stockDish(dish)) {
+        runtime.persist();
+        hud.update(engine.state);
+      }
+    },
     fisherySupplies: showFisherySupplies,
     marketRhythm: () => {
       showManagement('goals');
@@ -463,18 +471,22 @@ async function openMarket(): Promise<void> {
     }
 
     const { hotFood } = engine;
-    const { hotFoodStage, hotFoodCook, hotFoodPlate, hireChef, chefStation, chefTarget } =
+    const { hotFoodStage, hotFoodCook, hotFoodPack, hireChef, chefStation, chefTarget } =
       button.dataset;
     const dish = HOT_FOOD_MENU.find(
-      (entry) => entry === (hotFoodStage ?? hotFoodCook ?? hotFoodPlate ?? hireChef ?? chefStation),
+      (entry) => entry === (hotFoodStage ?? hotFoodCook ?? hotFoodPack ?? hireChef ?? chefStation),
     );
     let feedback = '';
     if (dish) {
       if (hotFoodStage && hotFood.stageIngredients(dish))
         feedback = 'Ingredients set aside at the counter';
       else if (hotFoodCook && hotFood.startCooking(dish)) feedback = 'Cooking started';
-      else if (hotFoodPlate && hotFood.stockDish(dish)) feedback = 'Food plated';
-      else if (hireChef && hotFood.hireChef(dish)) feedback = 'Chef hired';
+      else if (hotFoodPack && hotFood.pickUpDish(dish)) {
+        runtime.persist();
+        hotFoodDialog.close();
+        runtime.showHotFoodShelf(dish);
+        return;
+      } else if (hireChef && hotFood.hireChef(dish)) feedback = 'Chef hired';
       else if (
         (chefTarget === '2' || chefTarget === '4') &&
         hotFood.setChefTarget(dish, chefTarget === '2' ? 2 : 4)

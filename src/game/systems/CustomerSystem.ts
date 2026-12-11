@@ -7,7 +7,8 @@ import {
 } from '../data/checkouts';
 import { breakfastComboStandSpot, breakfastComboStock } from '../data/comboDisplay';
 import { GAME_CONFIG } from '../data/gameConfig';
-import { HOT_FOOD } from '../data/hotFood';
+import { HOT_FOOD_MENU } from '../data/hotFood';
+import { HOT_FOOD_SHELVES } from '../data/kitchenLayout';
 import { customerArrivalInterval, marketFeaturedProducts } from '../data/marketRhythm';
 import { emptyItems, productById } from '../data/products';
 import { availableCartCount } from '../data/carts';
@@ -17,7 +18,6 @@ import { InventorySystem, itemCount } from './InventorySystem';
 import { canStand, clearWalk, walkRoute, vaultAccessAllows } from './Navigation';
 
 const COLORS = [0x739ebd, 0xe58b71, 0xa78bb7, 0xe7bd67, 0x78a68f, 0xd599ae];
-const hotFoodDishes: HotFoodDish[] = ['grilledCorn', 'tomatoCheeseToast'];
 export const distance = (a: Vec2, b: Vec2): number => Math.hypot(a.x - b.x, a.y - b.y);
 export const isInQueue = (customer: CustomerData): boolean =>
   ['MOVING_TO_CHECKOUT', 'QUEUEING', 'PAYING'].includes(customer.state);
@@ -164,6 +164,9 @@ export class CustomerSystem {
       ...state.customers.map((customer) => (customer.queueOrder ?? customer.id) + 1),
     );
     orderedQueue(state).forEach((customer, index) => this.queueIndices.set(customer.id, index));
+    for (const customer of state.customers)
+      if (customer.state === 'MOVING_TO_SHELF' && customer.hotFoodAddOn?.phase === 'planned')
+        this.routeToShelf(customer);
   }
 
   private shoppersFor(id: ProductId, breakfastCombo = false): CustomerData[] {
@@ -178,16 +181,20 @@ export class CustomerSystem {
       .sort((a, b) => a.id - b.id);
   }
 
-  private hotFoodShoppers(): CustomerData[] {
+  private hotFoodShoppers(dish?: HotFoodDish): CustomerData[] {
     return this.state.customers
-      .filter((customer) => customer.hotFoodAddOn?.phase === 'planned')
+      .filter(
+        ({ hotFoodAddOn }) =>
+          hotFoodAddOn?.phase === 'planned' && (!dish || hotFoodAddOn.dish === dish),
+      )
       .sort((a, b) => a.id - b.id);
   }
 
   private shelfPosition(customer: CustomerData): Vec2 {
     if (customer.hotFoodAddOn?.phase === 'planned') {
-      const index = this.hotFoodShoppers().findIndex((entry) => entry.id === customer.id);
-      return { x: HOT_FOOD.position.x + ([0, -34, 34][index] ?? 0), y: HOT_FOOD.position.y + 62 };
+      const { dish } = customer.hotFoodAddOn;
+      const index = this.hotFoodShoppers(dish).findIndex((entry) => entry.id === customer.id);
+      return HOT_FOOD_SHELVES[dish].customerSpot(index);
     }
     const product = productById(customer.targetProduct)!;
     const index = Math.max(
@@ -280,7 +287,7 @@ export class CustomerSystem {
       customer.id % 10 < (marketFeaturedProducts(this.state).length ? 6 : 2) &&
       this.hotFoodShoppers().length < 3
     ) {
-      const dishes = hotFoodDishes.filter((dish) => this.state.hotFood.stock[dish] > 0);
+      const dishes = HOT_FOOD_MENU.filter((dish) => this.state.hotFood.stock[dish] > 0);
       const dish = dishes[customer.id % dishes.length];
       if (dish) {
         customer.hotFoodAddOn = { dish, phase: 'planned' };

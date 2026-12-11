@@ -28,5 +28,29 @@ export const KITCHEN_STATIONS = {
   { label: string; center: Vec2; chefSpot: Vec2; playerSpot: Vec2 }
 >;
 
+export const HOT_FOOD_RETAIL_BOUNDS = { left: 916, right: 1284, top: 142, bottom: 203 } as const;
+
+const HOT_FOOD_CUSTOMER_OFFSETS = [0, 26, 52];
+
+function hotFoodShelf(label: string, x: number, customerX: number) {
+  return {
+    label,
+    position: { x, y: 172 },
+    halfWidth: 52,
+    halfDepth: 24,
+    stockSpot: { x, y: 126 },
+    // Shoppers approach the two inside ends so the grocery displays do not block them.
+    customerSpot: (index: number): Vec2 => ({
+      x: customerX,
+      y: 224 + (HOT_FOOD_CUSTOMER_OFFSETS[index] ?? 0),
+    }),
+  };
+}
+
+export const HOT_FOOD_SHELVES = {
+  grilledCorn: hotFoodShelf('Grilled corn shelf', 1008, 1040),
+  tomatoCheeseToast: hotFoodShelf('Toast shelf', 1192, 1160),
+} as const satisfies Record<HotFoodDish, ReturnType<typeof hotFoodShelf>>;
+
 export const northernWalkBound = (state: GameState): number =>
   state.hotFood.purchased ? KITCHEN_LAYOUT.walkTop : GAME_CONFIG.bounds.top;

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { GAME_CONFIG } from '../src/game/data/gameConfig';
-import { HOT_FOOD, HOT_FOOD_DISHES, hotFoodShelvedRoom } from '../src/game/data/hotFood';
+import { HOT_FOOD_DISHES, hotFoodShelvedRoom } from '../src/game/data/hotFood';
+import { HOT_FOOD_SHELVES } from '../src/game/data/kitchenLayout';
 import { MARKET_RHYTHM } from '../src/game/data/marketRhythm';
 import { emptyItems, productById } from '../src/game/data/products';
 import { customerShelfSpot } from '../src/game/data/standSpots';
@@ -52,18 +53,19 @@ function addTomatoShopper(engine: GameEngine, id: number): CustomerData {
   return customer;
 }
 
-describe('hot food counter shopping', () => {
-  it('keeps a walkable route to the counter and sells a separate paid portion after reload', () => {
+describe('hot food shelf shopping', () => {
+  it('walks to the corn shelf and sells a separate paid portion after reload', () => {
     let engine = market();
-    expect(canStand(engine.state, HOT_FOOD.position)).toBe(false);
-    expect(canStand(engine.state, HOT_FOOD.playerSpot, 'manager')).toBe(true);
+    const corn = HOT_FOOD_SHELVES.grilledCorn;
+    expect(canStand(engine.state, corn.position)).toBe(false);
+    expect(canStand(engine.state, corn.stockSpot, 'manager')).toBe(true);
     expect(
-      walkRoute(engine.state, GAME_CONFIG.entrance, HOT_FOOD.playerSpot, 'manager').length,
+      walkRoute(engine.state, GAME_CONFIG.entrance, corn.stockSpot, 'manager').length,
     ).toBeGreaterThan(0);
     const customer = addTomatoShopper(engine, 301);
     engine.update(50);
     expect(customer.hotFoodAddOn).toEqual({ dish: 'grilledCorn', phase: 'planned' });
-    expect(customer.path.length).toBeGreaterThan(0);
+    expect(customer.path.at(-1)).toEqual(corn.customerSpot(0));
 
     for (let step = 0; step < 200 && customer.hotFoodAddOn?.phase !== 'collected'; step += 1)
       engine.update(50);
@@ -86,7 +88,27 @@ describe('hot food counter shopping', () => {
     expect(resumed.hotFoodAddOn).toBeUndefined();
   });
 
-  it('brings more regular shoppers during a peak and can fall back if the counter empties', () => {
+  it('reroutes a saved toast shopper away from the former shared counter', () => {
+    let engine = market();
+    const toast = HOT_FOOD_SHELVES.tomatoCheeseToast;
+    engine.state.hotFood.stock.tomatoCheeseToast = 1;
+    const customer = addTomatoShopper(engine, 301);
+    engine.update(50);
+    expect(customer.hotFoodAddOn).toEqual({ dish: 'tomatoCheeseToast', phase: 'planned' });
+    expect(customer.path.at(-1)).toEqual(toast.customerSpot(0));
+    customer.path = [{ x: 1100, y: 172 }];
+
+    engine = new GameEngine(validateSave(engine.snapshot())!);
+    const resumed = engine.state.customers.find(({ id }) => id === customer.id)!;
+    expect(resumed.path.at(-1)).toEqual(toast.customerSpot(0));
+    for (let step = 0; step < 200 && resumed.hotFoodAddOn?.phase !== 'collected'; step += 1)
+      engine.update(50);
+    expect(resumed.hotFoodAddOn).toEqual({ dish: 'tomatoCheeseToast', phase: 'collected' });
+    expect(engine.state.hotFood.stock.tomatoCheeseToast).toBe(0);
+    expect(engine.state.hotFood.stock.grilledCorn).toBe(8);
+  });
+
+  it('brings more regular shoppers during a peak and can fall back if the shelf empties', () => {
     const regular = market();
     const rush = market(true);
     const regularCustomer = addTomatoShopper(regular, 303);

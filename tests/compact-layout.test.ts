@@ -8,8 +8,8 @@ import {
   avaAtHandoff,
 } from '../src/game/data/avaOrders';
 import { FISH_BANK, FISH_POND, FISH_TANK } from '../src/game/data/fishery';
-import { HOT_FOOD } from '../src/game/data/hotFood';
-import { KITCHEN_LAYOUT, KITCHEN_STATIONS } from '../src/game/data/kitchenLayout';
+import { HOT_FOOD_DISHES, HOT_FOOD_MENU } from '../src/game/data/hotFood';
+import { HOT_FOOD_SHELVES, KITCHEN_LAYOUT, KITCHEN_STATIONS } from '../src/game/data/kitchenLayout';
 import { MACHINES } from '../src/game/data/machines';
 import {
   FARM_PRODUCTS,
@@ -78,19 +78,38 @@ describe('compact store layout', () => {
     expect(
       canStand(state, { ...kitchenSide, x: KITCHEN_LAYOUT.bounds.right + 15 }, 'manager'),
     ).toBe(false);
-    expect(clearWalk(state, shopSide, kitchenSide, 'manager')).toBe(true);
+    const centralAisle = { x: KITCHEN_LAYOUT.playerSpot.x, y: shopSide.y };
+    expect(clearWalk(state, centralAisle, KITCHEN_LAYOUT.playerSpot, 'manager')).toBe(true);
 
-    const customerSpot = { x: HOT_FOOD.position.x, y: HOT_FOOD.position.y + 62 };
-    for (const { from, to, access } of [
-      { from: GAME_CONFIG.entrance, to: KITCHEN_LAYOUT.playerSpot, access: 'manager' },
-      { from: customerSpot, to: GAME_CONFIG.queueStart, access: 'public' },
-    ] as const) {
-      expect(canStand(state, to, access)).toBe(true);
-      const route = walkRoute(state, from, to, access);
-      expect(route.at(-1)).toEqual(to);
-      expect(route.every((point, i) => clearWalk(state, route[i - 1] ?? from, point, access))).toBe(
-        true,
-      );
+    for (const dish of HOT_FOOD_MENU) {
+      const shelf = HOT_FOOD_SHELVES[dish];
+      const { chefSpot } = KITCHEN_STATIONS[dish];
+      expect(canStand(state, shelf.position)).toBe(false);
+      for (const { from, to, access } of [
+        { from: GAME_CONFIG.entrance, to: KITCHEN_LAYOUT.playerSpot, access: 'manager' },
+        { from: chefSpot, to: shelf.stockSpot, access: 'manager' },
+        ...HOT_FOOD_DISHES[dish].ingredients.flatMap((ingredient) => {
+          const pickup = shelfStandSpot(productById(ingredient)!, 65);
+          return [
+            { from: chefSpot, to: pickup, access: 'manager' },
+            { from: pickup, to: chefSpot, access: 'manager' },
+          ] as const;
+        }),
+        ...[0, 1, 2].flatMap(
+          (slot) =>
+            [
+              { from: centralAisle, to: shelf.customerSpot(slot), access: 'public' },
+              { from: shelf.customerSpot(slot), to: GAME_CONFIG.queueStart, access: 'public' },
+            ] as const,
+        ),
+      ] as const) {
+        expect(canStand(state, to, access)).toBe(true);
+        const route = walkRoute(state, from, to, access);
+        expect(route.at(-1)).toEqual(to);
+        expect(
+          route.every((point, i) => clearWalk(state, route[i - 1] ?? from, point, access)),
+        ).toBe(true);
+      }
     }
   });
 

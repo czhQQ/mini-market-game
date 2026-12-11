@@ -1,6 +1,13 @@
-import type { GameState, HotFoodDish, HotFoodState, ProductDefinition, ProductId } from '../types';
+import type {
+  GameState,
+  HotFoodDish,
+  HotFoodState,
+  KitchenChef,
+  ProductDefinition,
+  ProductId,
+} from '../types';
 import { GAME_CONFIG } from './gameConfig';
-import { KITCHEN_LAYOUT, KITCHEN_STATIONS } from './kitchenLayout';
+import { HOT_FOOD_SHELVES, KITCHEN_LAYOUT, KITCHEN_STATIONS } from './kitchenLayout';
 import { emptyItems, productById } from './products';
 
 export const HOT_FOOD = {
@@ -33,6 +40,15 @@ export const HOT_FOOD_DISHES: Record<
 export const HOT_FOOD_MENU = ['grilledCorn', 'tomatoCheeseToast'] as const;
 
 export function createHotFood(): HotFoodState {
+  const chefAt = (dish: HotFoodDish): KitchenChef => ({
+    hired: false,
+    target: 2,
+    job: null,
+    position: { ...KITCHEN_STATIONS[dish].chefSpot },
+    phase: 'idle',
+    ingredients: emptyItems(),
+    portions: 0,
+  });
   return {
     purchased: false,
     stock: { grilledCorn: 0, tomatoCheeseToast: 0 },
@@ -42,9 +58,10 @@ export function createHotFood(): HotFoodState {
     staged: emptyItems(),
     ready: { grilledCorn: 0, tomatoCheeseToast: 0 },
     manualJob: null,
+    playerTray: null,
     chefs: {
-      grilledCorn: { hired: false, target: 2, job: null },
-      tomatoCheeseToast: { hired: false, target: 2, job: null },
+      grilledCorn: chefAt('grilledCorn'),
+      tomatoCheeseToast: chefAt('tomatoCheeseToast'),
     },
     pantryCorn: 0,
     reserveCorn: 0,
@@ -68,19 +85,22 @@ export function hotFoodCookMs(state: GameState, dish: HotFoodDish): number {
 export function hotFoodChefShortage(state: GameState, dish: HotFoodDish): ProductId | null {
   return (
     HOT_FOOD_DISHES[dish].ingredients.find(
-      (id) => state.shelves[id] + (id === 'corn' ? state.hotFood.pantryCorn : 0) === 0,
+      (id) =>
+        state.hotFood.chefs[dish].ingredients[id] +
+          state.shelves[id] +
+          (id === 'corn' ? state.hotFood.pantryCorn : 0) ===
+        0,
     ) ?? null
   );
 }
 
-function atHotFoodDisplay(state: GameState): boolean {
-  const { x, y } = state.player;
+export function hotFoodRetailShelfAt(state: GameState): HotFoodDish | null {
+  if (!state.hotFood.purchased) return null;
   return (
-    state.hotFood.purchased &&
-    Math.hypot(
-      Math.max(0, Math.abs(x - HOT_FOOD.position.x) - HOT_FOOD.halfWidth),
-      Math.max(0, Math.abs(y - HOT_FOOD.position.y) - HOT_FOOD.halfDepth),
-    ) <= 44
+    HOT_FOOD_MENU.find((dish) => {
+      const { x, y } = HOT_FOOD_SHELVES[dish].stockSpot;
+      return Math.hypot(state.player.x - x, state.player.y - y) <= 42;
+    }) ?? null
   );
 }
 
@@ -95,11 +115,15 @@ export function hotFoodStationAt(state: GameState): HotFoodDish | null {
 }
 
 export function atHotFoodCounter(state: GameState): boolean {
-  return atHotFoodDisplay(state) || hotFoodStationAt(state) !== null;
+  const { x, y } = HOT_FOOD.playerSpot;
+  return (
+    state.hotFood.purchased &&
+    (Math.hypot(state.player.x - x, state.player.y - y) <= 63 || hotFoodStationAt(state) !== null)
+  );
 }
 
 export function canPlateAtHotFood(state: GameState, dish: HotFoodDish): boolean {
-  return atHotFoodDisplay(state) || hotFoodStationAt(state) === dish;
+  return hotFoodRetailShelfAt(state) === dish;
 }
 
 export function hotFoodBasketCount(state: GameState, product: ProductId): number {

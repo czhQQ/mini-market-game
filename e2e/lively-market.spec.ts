@@ -1,5 +1,5 @@
 import { GAME_CONFIG } from '../src/game/data/gameConfig';
-import { KITCHEN_LAYOUT, KITCHEN_STATIONS } from '../src/game/data/kitchenLayout';
+import { HOT_FOOD_SHELVES, KITCHEN_LAYOUT, KITCHEN_STATIONS } from '../src/game/data/kitchenLayout';
 import { expect, test } from '@playwright/test';
 import type { CustomerData } from '../src/game/types';
 
@@ -95,7 +95,12 @@ test('two dedicated kitchen worktables and cooks render in the expanded store', 
         (i) => world.scene.getObjectByName('label:customer:' + i + ':patience')!.visible,
       ),
       annex: world.scene.getObjectByName('open-kitchen-annex')?.visible,
-      counter: world.scene.getObjectByName('hot-food-counter')?.visible,
+      section: world.scene.getObjectByName('label:hot-food:section')?.userData.worldLabel.text,
+      shelves: ['grilledCorn', 'tomatoCheeseToast'].map((dish) => {
+        const shelf = world.scene.getObjectByName(`hot-food-shelf:${dish}`)!;
+        const sign = world.scene.getObjectByName(`label:hot-food:shelf:${dish}`)!;
+        return { visible: shelf.visible, x: shelf.position.x, name: sign.userData.worldLabel.text };
+      }),
       worktables: ['grilledCorn', 'tomatoCheeseToast'].map(
         (dish) => world.scene.getObjectByName(`kitchen-worktable:${dish}`)?.visible,
       ),
@@ -107,11 +112,16 @@ test('two dedicated kitchen worktables and cooks render in the expanded store', 
   expect(result.moods).toEqual([false, false, false]);
   expect(result).toMatchObject({
     annex: true,
-    counter: true,
+    section: 'Hot food',
     worktables: [true, true],
     separateGrill: false,
     separateShelf: false,
   });
+  expect(result.shelves.map((shelf) => ({ visible: shelf.visible, name: shelf.name }))).toEqual([
+    { visible: true, name: 'Grilled corn shelf' },
+    { visible: true, name: 'Toast shelf' },
+  ]);
+  expect(result.shelves[1].x - result.shelves[0].x).toBeGreaterThan(1.5);
   expect(result.shadows).toBe(false);
   await page.evaluate(() => window.__MARKET__.setPaused(false));
   await page.locator('#hot-food-action').click();
@@ -201,6 +211,48 @@ test('two dedicated kitchen worktables and cooks render in the expanded store', 
   expect(motion.cooking.cornHand[1] - motion.loading.cornHand[1]).toBeGreaterThan(0.1);
   expect(motion.plating.toastHand[1] - motion.cooking.toastHand[1]).toBeGreaterThan(0.1);
   await page.screenshot({ path: 'test-results/lively-kitchen.png' });
+
+  await page.evaluate((spot) => {
+    const { engine, setPaused } = window.__MARKET__;
+    engine.state.hotFood.chefs.grilledCorn.job = null;
+    engine.state.hotFood.chefs.tomatoCheeseToast.job = null;
+    engine.state.hotFood.ready.tomatoCheeseToast = 2;
+    engine.state.player = spot;
+    setPaused(false);
+  }, KITCHEN_STATIONS.tomatoCheeseToast.playerSpot);
+  await page.locator('#hot-food-action').click();
+  await kitchen.getByRole('button', { name: 'Pick up finished food' }).click();
+  await expect(kitchen).not.toBeVisible();
+  await expect(page.locator('#goal-guide')).toContainText('Toast shelf');
+  await expect(page.locator('#hot-food-action')).toContainText('Toast shelf · ×2');
+  const pickup = await page.evaluate(() => {
+    const { engine, world } = window.__MARKET__;
+    const player = world.scene.getObjectByName('player-character');
+    return {
+      tray: engine.state.hotFood.playerTray,
+      display: engine.state.hotFood.stock.tomatoCheeseToast,
+      isCarrying: player?.getObjectByName('carried-hot-food')?.visible,
+    };
+  });
+  expect(pickup).toEqual({
+    tray: { dish: 'tomatoCheeseToast', quantity: 2 },
+    display: 2,
+    isCarrying: true,
+  });
+  await page.evaluate((spot) => {
+    window.__MARKET__.engine.state.player = spot;
+  }, HOT_FOOD_SHELVES.grilledCorn.stockSpot);
+  await expect(page.locator('#hot-food-action')).toContainText('Toast shelf · ×2');
+  await page.evaluate((spot) => {
+    window.__MARKET__.engine.state.player = spot;
+  }, HOT_FOOD_SHELVES.tomatoCheeseToast.stockSpot);
+  await expect(page.locator('#hot-food-action')).toContainText('Stock hot food ×2');
+  await page.locator('#hot-food-action').click();
+  const stocked = await page.evaluate(() => {
+    const { hotFood } = window.__MARKET__.engine.state;
+    return { tray: hotFood.playerTray, display: hotFood.stock.tomatoCheeseToast };
+  });
+  expect(stocked).toEqual({ tray: null, display: 4 });
 });
 
 for (const viewport of [

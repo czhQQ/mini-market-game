@@ -176,6 +176,10 @@ function restoreHotFood(raw: Record<string, unknown>, state: GameState): void {
   hotFood.revenue = integer(saved.revenue, 0, state.totalEarned);
   hotFood.pantryCorn = integer(saved.pantryCorn);
   hotFood.reserveCorn = integer(saved.reserveCorn);
+  const tray = object(saved.playerTray);
+  const trayDish = HOT_FOOD_MENU.find((dish) => dish === tray.dish);
+  const trayQuantity = integer(tray.quantity, 0, HOT_FOOD.batchSize);
+  if (trayDish && trayQuantity) hotFood.playerTray = { dish: trayDish, quantity: trayQuantity };
   for (const product of HOT_FOOD_INGREDIENTS) {
     hotFood.staged[product] = integer(object(saved.staged)[product], 0, HOT_FOOD.batchSize);
     const room = Math.min(
@@ -199,8 +203,19 @@ function restoreHotFood(raw: Record<string, unknown>, state: GameState): void {
       const chef = hotFood.chefs[dish];
       chef.hired = rawChef.hired === true && hotFoodDishUnlocked(state, dish);
       chef.target = rawChef.target === 4 ? 4 : 2;
-      const job = chef.hired ? readJob(rawChef.job, 2, true) : null;
+      if (!chef.hired) continue;
+      const job = readJob(rawChef.job, 2, true);
       if (job?.dish === dish) chef.job = job;
+      chef.position = point(rawChef.position, chef.position, false, KITCHEN_LAYOUT.walkTop);
+      if (
+        rawChef.phase === 'collecting' ||
+        rawChef.phase === 'returning' ||
+        rawChef.phase === 'stocking'
+      )
+        chef.phase = rawChef.phase;
+      for (const id of HOT_FOOD_DISHES[dish].ingredients)
+        chef.ingredients[id] = integer(object(rawChef.ingredients)[id], 0, 2);
+      chef.portions = integer(rawChef.portions, 0, 2);
     }
   } else {
     const rawChef = object(saved.chef);
@@ -263,16 +278,18 @@ function restoreHotFood(raw: Record<string, unknown>, state: GameState): void {
     order.requested.grilledCorn -= remainingCorn;
     order.requested.corn += remainingCorn;
   }
-  const heldByCustomers = state.customers.filter(
-    ({ hotFoodAddOn }) =>
-      hotFoodAddOn?.dish === 'grilledCorn' && hotFoodAddOn.phase === 'collected',
-  ).length;
-  const moved = Math.min(
-    hotFood.reserveCorn,
-    Math.max(0, HOT_FOOD.capacity - hotFood.stock.grilledCorn - heldByCustomers),
-  );
-  hotFood.stock.grilledCorn += moved;
-  hotFood.reserveCorn -= moved;
+  if (legacy) {
+    const heldByCustomers = state.customers.filter(
+      ({ hotFoodAddOn }) =>
+        hotFoodAddOn?.dish === 'grilledCorn' && hotFoodAddOn.phase === 'collected',
+    ).length;
+    const moved = Math.min(
+      hotFood.reserveCorn,
+      Math.max(0, HOT_FOOD.capacity - hotFood.stock.grilledCorn - heldByCustomers),
+    );
+    hotFood.stock.grilledCorn += moved;
+    hotFood.reserveCorn -= moved;
+  }
 }
 const point = (
   value: unknown,

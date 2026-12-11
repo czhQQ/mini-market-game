@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { AVA_HANDOFF_SPOT } from '../src/game/data/avaOrders';
 import { HOT_FOOD, HOT_FOOD_TOAST_INGREDIENTS } from '../src/game/data/hotFood';
-import { KITCHEN_STATIONS } from '../src/game/data/kitchenLayout';
+import { HOT_FOOD_SHELVES, KITCHEN_STATIONS } from '../src/game/data/kitchenLayout';
 import { emptyItems, productById } from '../src/game/data/products';
 import { shelfStandSpot } from '../src/game/data/standSpots';
 import { xpForLevel } from '../src/game/data/upgrades';
@@ -57,10 +57,16 @@ describe('player-operated hot food counter', () => {
     expect(engine.hotFood.startCooking('grilledCorn')).toBe(true);
     expect(engine.state.inventory.corn).toBe(0);
     engine.hotFood.update(6000);
+    expect(engine.hotFood.pickUpDish('grilledCorn')).toBe(4);
+    expect(engine.hotFood.stockDish('grilledCorn')).toBe(0);
     engine.state.hotFood.stock.grilledCorn = 6;
+    engine.state.player = HOT_FOOD_SHELVES.tomatoCheeseToast.stockSpot;
+    expect(engine.hotFood.stockDish('grilledCorn')).toBe(0);
+    engine.state.player = HOT_FOOD_SHELVES.grilledCorn.stockSpot;
     expect(engine.hotFood.stockDish('grilledCorn')).toBe(2);
     expect(engine.hotFood.stockDish('grilledCorn')).toBe(0);
-    expect(engine.state.hotFood.ready.grilledCorn).toBe(2);
+    expect(engine.state.hotFood.ready.grilledCorn).toBe(0);
+    expect(engine.state.hotFood.playerTray).toEqual({ dish: 'grilledCorn', quantity: 2 });
     expect(engine.state.hotFood.stock.grilledCorn).toBe(8);
   });
 
@@ -86,6 +92,11 @@ describe('player-operated hot food counter', () => {
     for (let i = 0; i < 6; i++) engine.update(1000);
     expect(engine.state.hotFood.stock.tomatoCheeseToast).toBe(0);
     expect(engine.state.hotFood.ready.tomatoCheeseToast).toBe(4);
+    expect(engine.hotFood.pickUpDish('tomatoCheeseToast')).toBe(4);
+    engine = new GameEngine(validateSave(engine.snapshot())!);
+    expect(engine.state.hotFood.playerTray?.quantity).toBe(4);
+    expect(engine.hotFood.stockDish('tomatoCheeseToast')).toBe(0);
+    engine.state.player = HOT_FOOD_SHELVES.tomatoCheeseToast.stockSpot;
     expect(engine.hotFood.stockDish('tomatoCheeseToast')).toBe(4);
     expect(engine.state.hotFood.stock.tomatoCheeseToast).toBe(4);
     for (const id of HOT_FOOD_TOAST_INGREDIENTS)
@@ -125,22 +136,48 @@ describe('player-operated hot food counter', () => {
     expect(engine.hotFood.hireChef('tomatoCheeseToast')).toBe(true);
     expect(engine.hotFood.setChefTarget('tomatoCheeseToast', 4)).toBe(true);
     engine.hotFood.update(50);
-    expect(engine.state.shelves.corn).toBe(6);
+    expect(engine.state.shelves.corn).toBe(8);
+    expect(engine.state.shelves.bread).toBe(12);
     expect(engine.state.hotFood.staged.corn).toBe(4);
     expect(engine.hotFood.startCooking('grilledCorn')).toBe(true);
+    for (let step = 0; step < 8; step++) engine.hotFood.update(50);
+    expect(engine.state.hotFood.chefs.grilledCorn.position).not.toEqual(
+      KITCHEN_STATIONS.grilledCorn.chefSpot,
+    );
+    expect(engine.state.hotFood.chefs.tomatoCheeseToast.position).not.toEqual(
+      KITCHEN_STATIONS.tomatoCheeseToast.chefSpot,
+    );
+    expect(engine.state.shelves.corn).toBe(8);
+    const walking = engine.state.hotFood.chefs.grilledCorn.position;
     engine = new GameEngine(validateSave(engine.snapshot())!);
-    expect(engine.state.hotFood.chefs.grilledCorn.job?.quantity).toBe(2);
-    expect(engine.state.hotFood.chefs.tomatoCheeseToast.job?.quantity).toBe(2);
-    engine.hotFood.update(6000);
+    expect(engine.state.hotFood.chefs.grilledCorn.position).toEqual(walking);
+    const until = (done: () => boolean) => {
+      for (let i = 0; i < 2200 && !done(); i++) engine.hotFood.update(50);
+      expect(done()).toBe(true);
+    };
+    until(() => engine.state.hotFood.chefs.grilledCorn.portions === 2);
+    expect(engine.state.hotFood.stock.grilledCorn).toBe(0);
+    expect(engine.state.hotFood.chefs.grilledCorn.position).toEqual(
+      KITCHEN_STATIONS.grilledCorn.chefSpot,
+    );
+    engine = new GameEngine(validateSave(engine.snapshot())!);
+    expect(engine.state.hotFood.chefs.grilledCorn.portions).toBe(2);
+    until(() => engine.state.hotFood.stock.grilledCorn > 0);
     expect(engine.state.hotFood.stock.grilledCorn).toBe(2);
-    expect(engine.state.hotFood.stock.tomatoCheeseToast).toBe(0);
+    expect(engine.state.hotFood.chefs.grilledCorn.position).toEqual(
+      HOT_FOOD_SHELVES.grilledCorn.stockSpot,
+    );
     expect(engine.state.hotFood.ready.grilledCorn).toBe(4);
+    expect(engine.hotFood.pickUpDish('grilledCorn')).toBe(4);
+    engine.state.player = HOT_FOOD_SHELVES.grilledCorn.stockSpot;
     expect(engine.hotFood.stockDish('grilledCorn')).toBe(4);
-    engine.hotFood.update(6000);
     expect(engine.state.hotFood.stock.grilledCorn).toBe(6);
     expect(engine.state.shelves.corn).toBe(6);
-    for (let i = 0; i < 3; i++) engine.hotFood.update(7000);
+    until(() => engine.state.hotFood.stock.tomatoCheeseToast === 4);
     expect(engine.state.hotFood.stock.tomatoCheeseToast).toBe(4);
+    expect(engine.state.hotFood.chefs.tomatoCheeseToast.position).toEqual(
+      HOT_FOOD_SHELVES.tomatoCheeseToast.stockSpot,
+    );
     expect(engine.state.hotFood.chefs.grilledCorn.job).toBeNull();
     expect(engine.state.hotFood.chefs.tomatoCheeseToast.job).toBeNull();
     expect(engine.state.shelves.bread).toBe(8);
@@ -151,14 +188,12 @@ describe('player-operated hot food counter', () => {
   it('keeps the paid chef in their previously selected station and preserves the previous batch once', () => {
     const engine = market();
     expect(engine.hotFood.buy()).toBe(true);
-    const {
-      hotFood: { chefs: _newStations, ...oldKitchen },
-      ...state
-    } = engine.snapshot();
+    const state = engine.snapshot();
     const old = {
       ...state,
       hotFood: {
-        ...oldKitchen,
+        ...state.hotFood,
+        chefs: undefined,
         chef: {
           hired: true,
           dish: 'tomatoCheeseToast',
@@ -176,7 +211,7 @@ describe('player-operated hot food counter', () => {
   });
 
   it('migrates old tiers, prepared and raw corn once and keeps an unfinished manual toast batch', () => {
-    const { hotFood: _initialKitchen, machines, ...state } = market().snapshot();
+    const state = market().snapshot();
     state.upgrades.grillMachine = 3;
     state.shelves.grilledCorn = 9;
     state.inventory.grilledCorn = 2;
@@ -190,7 +225,7 @@ describe('player-operated hot food counter', () => {
         sold: { grilledCorn: 3 },
         toastRemainingMs: 2700,
       },
-      machines: { ...machines, grill: { input: 7, processing: 4, output: 6, elapsed: 2200 } },
+      machines: { ...state.machines, grill: { input: 7, processing: 4, output: 6, elapsed: 2200 } },
     };
     const loaded = validateSave(old)!;
     expect(loaded.hotFood.purchased).toBe(true);

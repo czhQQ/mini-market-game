@@ -3,7 +3,6 @@ import {
   HOT_FOOD,
   HOT_FOOD_DISHES,
   HOT_FOOD_MENU,
-  canPlateAtHotFood,
   hotFoodBasketCount,
   hotFoodChefShortage,
   hotFoodDishUnlocked,
@@ -82,16 +81,16 @@ function dishSection(state: GameState, dish: HotFoodDish, atStation: boolean): s
     <p data-hot-food-cooking role="timer" hidden><span>${dish === 'grilledCorn' ? 'Grilling corn' : 'Cooking toast'}</span> <b></b></p>`
               : ''
           }
-      <p data-hot-food-ready hidden><span>Ready to plate</span> <b></b></p>
+      <p data-hot-food-ready hidden><span>Ready to carry</span> <b></b></p>
       <div class="hot-food-actions kitchen-dish-actions">
       ${
         atStation
           ? `
       <button type="button" data-hot-food-stage="${dish}" class="secondary-button">Set ingredients aside</button>
-      <button type="button" data-hot-food-cook="${dish}" class="primary-button">Cook one batch</button>`
+      <button type="button" data-hot-food-cook="${dish}" class="primary-button">Cook one batch</button>
+      <button type="button" data-hot-food-pack="${dish}" class="primary-button" hidden>Pick up finished food</button>`
           : `<button type="button" class="secondary-button" data-find-worktable="${dish}">Find worktable</button>`
       }
-      <button type="button" data-hot-food-plate="${dish}" class="primary-button" hidden>Plate one batch</button>
     </div>`
         : '<p>Unlock tomato cans, bread, and cheese to cook this dish.</p>'
     }
@@ -133,13 +132,19 @@ function refreshChef(root: HTMLElement, state: GameState, dish: HotFoodDish): vo
   const label =
     chef.job && chef.job.remainingMs > 0
       ? `${t('Chef is cooking')} · ${t(`${Math.ceil(chef.job.remainingMs / 1000)}s`)}`
-      : stock[dish] >= chef.target
-        ? t('Stock target reached')
-        : chef.job || hotFoodShelvedRoom(state, dish) === 0
-          ? t('Waiting for display space')
-          : shortage
-            ? `${t('Waiting for ingredients')} · ${t(productById(shortage)!.name)}`
-            : t('Ready to cook');
+      : chef.phase === 'collecting'
+        ? t('Chef is collecting ingredients')
+        : chef.phase === 'returning' && itemCount(chef.ingredients)
+          ? t('Chef is carrying ingredients')
+          : chef.phase === 'stocking'
+            ? t('Chef is stocking the shelf')
+            : stock[dish] >= chef.target
+              ? t('Stock target reached')
+              : chef.job || hotFoodShelvedRoom(state, dish) === 0
+                ? t('Waiting for display space')
+                : shortage
+                  ? `${t('Waiting for ingredients')} · ${t(productById(shortage)!.name)}`
+                  : t('Ready to cook');
   if (status.textContent !== label) status.textContent = label;
   for (const button of root.querySelectorAll<HTMLButtonElement>('[data-chef-target]'))
     button.setAttribute('aria-pressed', String(Number(button.dataset.chefTarget) === chef.target));
@@ -150,7 +155,8 @@ export function refreshHotFoodCounter(
   state: GameState,
   station: HotFoodDish | null,
 ): void {
-  const { carried, staged, stock, sold, manualJob, ready, pantryCorn, reserveCorn } = state.hotFood;
+  const { carried, staged, stock, sold, manualJob, ready, pantryCorn, reserveCorn, playerTray } =
+    state.hotFood;
   for (const dish of HOT_FOOD_MENU) {
     const card = root.querySelector<HTMLElement>(`[data-kitchen-dish="${dish}"]`);
     if (!card) continue;
@@ -158,14 +164,15 @@ export function refreshHotFoodCounter(
     set(card, '[data-hot-food-sold]', sold[dish]);
     if (!hotFoodDishUnlocked(state, dish)) continue;
 
+    const readyPortions = ready[dish] + (dish === 'grilledCorn' ? reserveCorn : 0);
     const finished = card.querySelector<HTMLElement>('[data-hot-food-ready]')!;
-    finished.hidden = ready[dish] === 0;
-    set(finished, 'b', ready[dish]);
-    const plate = card.querySelector<HTMLButtonElement>('[data-hot-food-plate]')!;
-    plate.hidden = ready[dish] === 0;
-    plate.disabled = !canPlateAtHotFood(state, dish) || hotFoodShelvedRoom(state, dish) === 0;
+    finished.hidden = readyPortions === 0;
+    set(finished, 'b', readyPortions);
     if (station !== dish) continue;
 
+    const pack = card.querySelector<HTMLButtonElement>('[data-hot-food-pack]')!;
+    pack.hidden = readyPortions === 0;
+    pack.disabled = Boolean(playerTray);
     const recipe = HOT_FOOD_DISHES[dish];
     const batch = HOT_FOOD.batchSize;
     for (const product of recipe.ingredients) {

@@ -4,8 +4,8 @@ import { supportsKeyboardControls } from '../platform/input';
 import { GAME_CONFIG } from './data/gameConfig';
 import { AVA_HANDOFF_SPOT, avaAtHandoff, avaHandoffUnlocked } from './data/avaOrders';
 import { FISH_BANK, FISH_TANK, atFishBank, fisheryUnlocked } from './data/fishery';
-import { HOT_FOOD, atHotFoodCounter, hotFoodStationAt } from './data/hotFood';
-import { KITCHEN_STATIONS } from './data/kitchenLayout';
+import { HOT_FOOD, atHotFoodCounter, hotFoodRetailShelfAt, hotFoodStationAt } from './data/hotFood';
+import { HOT_FOOD_SHELVES, KITCHEN_STATIONS } from './data/kitchenLayout';
 import { plotCount, productById } from './data/products';
 import { farmStandSpot, shelfStandSpot } from './data/standSpots';
 import type { GameState, HotFoodDish, ProductId, Vec2 } from './types';
@@ -50,7 +50,13 @@ export class GameRuntime {
   private hudTimer = 0;
   private markedLocation?:
     | { target: 'ava'; waypoints: Vec2[] }
-    | { target: 'hot-food'; product?: ProductId; dish?: HotFoodDish; waypoints: Vec2[] }
+    | {
+        target: 'hot-food';
+        product?: ProductId;
+        dish?: HotFoodDish;
+        shelf?: HotFoodDish;
+        waypoints: Vec2[];
+      }
     | { target: 'pond' | 'tank'; until: number }
     | { target: 'stock'; product: ProductId; until: number };
   private renderTimer = 0;
@@ -323,6 +329,11 @@ export class GameRuntime {
     this.updateGuide();
   }
 
+  showHotFoodShelf(shelf: HotFoodDish): void {
+    this.markedLocation = { target: 'hot-food', shelf, waypoints: [] };
+    this.updateGuide();
+  }
+
   private markedLocationTarget(state: GameState): ReturnType<typeof guidanceTarget> {
     const marked = this.markedLocation;
     if (!marked) return null;
@@ -335,7 +346,11 @@ export class GameRuntime {
         label = 'Ava delivery table';
       } else if (marked.target === 'hot-food' && state.hotFood.purchased) {
         const product = marked.product && productById(marked.product);
-        if (marked.dish) {
+        if (marked.shelf) {
+          const shelf = HOT_FOOD_SHELVES[marked.shelf];
+          if (hotFoodRetailShelfAt(state) !== marked.shelf) destination = shelf.stockSpot;
+          label = shelf.label;
+        } else if (marked.dish) {
           const worktable = KITCHEN_STATIONS[marked.dish];
           if (hotFoodStationAt(state) !== marked.dish) destination = worktable.playerSpot;
           label = worktable.label;

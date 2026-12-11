@@ -79,7 +79,9 @@ test('expanded delivery route does not pick up crops, and all display types reta
       shelves: ['tomato', 'egg', 'groundCoffee', 'bread'].map(
         (id) => world.scene.getObjectByName(`shelf-${id}`)?.userData.displayKind,
       ),
-      kitchen: world.scene.getObjectByName('hot-food-counter')?.visible,
+      kitchen: ['grilledCorn', 'tomatoCheeseToast'].every(
+        (dish) => world.scene.getObjectByName(`hot-food-shelf:${dish}`)?.visible,
+      ),
     };
   });
   expect(displays).toEqual({ shelves: ['produce', 'chilled', 'pantry', 'bakery'], kitchen: true });

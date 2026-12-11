@@ -11,8 +11,15 @@ import {
   avaShelfPickup,
 } from '../data/avaOrders';
 import { atFishBank, fisheryUnlocked } from '../data/fishery';
-import { HOT_FOOD, atHotFoodCounter, hotFoodShelfPickup, hotFoodStationAt } from '../data/hotFood';
-import { KITCHEN_STATIONS } from '../data/kitchenLayout';
+import {
+  HOT_FOOD,
+  atHotFoodCounter,
+  hotFoodRetailShelfAt,
+  hotFoodShelfPickup,
+  hotFoodShelvedRoom,
+  hotFoodStationAt,
+} from '../data/hotFood';
+import { HOT_FOOD_SHELVES, KITCHEN_STATIONS } from '../data/kitchenLayout';
 import { OFFICE, nearVaultDoor } from '../data/office';
 import { CASH_POINTS, uncollectedCash } from '../data/cashPoints';
 import { playerLevel, xpForLevel } from '../data/upgrades';
@@ -20,7 +27,7 @@ import { avaClock } from './AvaOrderPanels';
 import { nextBusinessGoal, pinnedGoalView } from '../data/career';
 import { hasClaimableCareerRewards } from '../systems/CareerSystem';
 import { itemCount } from '../systems/InventorySystem';
-import type { GameState, ProductId } from '../types';
+import type { GameState, HotFoodDish, ProductId } from '../types';
 import { icon, productIcon } from './icons';
 import { refreshMarketRhythmNotice } from './MarketRhythmPanel';
 
@@ -36,6 +43,7 @@ export interface HudActions {
   avaShelfPickup(product: ProductId): void;
   hotFoodCounter(): void;
   hotFoodPickup(product: ProductId): void;
+  hotFoodShelf(dish: HotFoodDish, nearby: boolean): void;
   fisherySupplies(): void;
   marketRhythm(): void;
 }
@@ -57,6 +65,7 @@ export class Hud {
   private avaShelfPickupProduct?: ProductId;
   private hotFoodButton: HTMLButtonElement;
   private hotFoodPickupProduct?: ProductId;
+  private hotFoodTrayAction?: { dish: HotFoodDish; nearby: boolean };
   private fisherySupplyButton: HTMLButtonElement;
   private marketRhythmButton: HTMLButtonElement;
   private levelLabel: HTMLElement;
@@ -148,7 +157,9 @@ export class Hud {
       if (this.avaShelfPickupProduct) actions.avaShelfPickup(this.avaShelfPickupProduct);
     });
     this.hotFoodButton.addEventListener('click', () => {
-      if (this.hotFoodPickupProduct) actions.hotFoodPickup(this.hotFoodPickupProduct);
+      const tray = this.hotFoodTrayAction;
+      if (tray) actions.hotFoodShelf(tray.dish, tray.nearby);
+      else if (this.hotFoodPickupProduct) actions.hotFoodPickup(this.hotFoodPickupProduct);
       else actions.hotFoodCounter();
     });
     this.fisherySupplyButton.addEventListener('click', actions.fisherySupplies);
@@ -217,30 +228,41 @@ export class Hud {
       const text = this.avaShelfButton.querySelector('span')!;
       if (text.textContent !== label) text.textContent = label;
     }
-    const byCounter = onShopFloor && atHotFoodCounter(state);
+    const tray = onShopFloor ? state.hotFood.playerTray : null;
+    const atStockSpot = tray !== null && hotFoodRetailShelfAt(state) === tray.dish;
+    const stockRoom = tray ? hotFoodShelvedRoom(state, tray.dish) : 0;
+    this.hotFoodTrayAction = tray ? { dish: tray.dish, nearby: atStockSpot } : undefined;
+    const byCounter = onShopFloor && !tray && atHotFoodCounter(state);
     const ingredient =
-      onShopFloor && !byCounter && state.hotFood.purchased
+      onShopFloor && !tray && !byCounter && state.hotFood.purchased
         ? hotFoodShelfPickup(state, state.inventoryCapacity - itemCount(state.inventory))
         : null;
     this.hotFoodPickupProduct = ingredient?.product;
-    this.hotFoodButton.hidden = !byCounter && !ingredient;
-    if (byCounter || ingredient) {
+    this.hotFoodButton.hidden = !byCounter && !ingredient && !tray;
+    this.hotFoodButton.disabled = atStockSpot && stockRoom === 0;
+    if (byCounter || ingredient || tray) {
       const station = byCounter ? hotFoodStationAt(state) : null;
-      const label = ingredient
-        ? `${t('Take for hot food')} · ${t(productById(ingredient.product)!.name)} ×${ingredient.quantity}`
-        : t(station ? KITCHEN_STATIONS[station].label : 'Open kitchen');
-      const { manualJob, ready, stock } = state.hotFood;
+      const label = tray
+        ? atStockSpot
+          ? stockRoom > 0
+            ? `${t('Stock hot food')} ×${Math.min(tray.quantity, stockRoom)}`
+            : t('Waiting for display space')
+          : `${t(HOT_FOOD_SHELVES[tray.dish].label)} · ×${tray.quantity}`
+        : ingredient
+          ? `${t('Take for hot food')} · ${t(productById(ingredient.product)!.name)} ×${ingredient.quantity}`
+          : t(station ? KITCHEN_STATIONS[station].label : 'Open kitchen');
+      const { manualJob, ready, reserveCorn, stock } = state.hotFood;
       const status = station
         ? manualJob?.dish === station
           ? t(`${Math.ceil(manualJob.remainingMs / 1000)}s`)
-          : ready[station] > 0
-            ? t('Ready to plate')
+          : ready[station] + (station === 'grilledCorn' ? reserveCorn : 0) > 0
+            ? t('Ready to carry')
             : `${stock[station]}/${HOT_FOOD.capacity}`
-        : byCounter && (ready.grilledCorn > 0 || ready.tomatoCheeseToast > 0)
-          ? t('Ready to plate')
+        : byCounter && (ready.grilledCorn + reserveCorn > 0 || ready.tomatoCheeseToast > 0)
+          ? t('Ready to carry')
           : '';
       for (const icon of this.hotFoodButton.querySelectorAll<HTMLElement>('[data-hot-food-icon]'))
-        icon.hidden = icon.dataset.hotFoodIcon !== (station ?? 'common');
+        icon.hidden = icon.dataset.hotFoodIcon !== (tray?.dish ?? station ?? 'common');
       const text = this.hotFoodButton.querySelector('[data-hot-food-label]')!;
       const display = status ? `${label} · ${status}` : label;
       if (text.textContent !== display) text.textContent = display;

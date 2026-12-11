@@ -1,13 +1,12 @@
 import { Group, MeshStandardMaterial, Vector3 } from 'three';
 import { HOT_FOOD } from '../../data/hotFood';
-import { KITCHEN_LAYOUT, KITCHEN_STATIONS } from '../../data/kitchenLayout';
+import { HOT_FOOD_SHELVES, KITCHEN_LAYOUT, KITCHEN_STATIONS } from '../../data/kitchenLayout';
 import type { GameState, HotFoodDish } from '../../types';
 import { createCharacter, createProduce } from '../Models';
 import { cornFlipAmount, ovenDoorOpen, ovenTrayOut } from './kitchenMotion';
 import { block, disc, label, PALETTE as C, ring, sphere } from './WorldKit';
 
 const dark = 0x734334;
-const copper = 0xb76643;
 const warm = 0xf8dca4;
 
 function createCornRack(parent: Group) {
@@ -129,7 +128,7 @@ export function createKitchenWorkbench(dish: HotFoodDish) {
   for (const index of [0, 1])
     block(group, 0.34, 0.499, -0.04 + index * 0.24, 0.32, 0.004, 0.012, 0xc99160, false);
   if (cornTable) disc(group, 0.36, 0.496, 0.11, 0.128, 0.025, 0x688756);
-  const update = cornTable ? createCornRack(group) : createToastOven(group);
+  const animateAppliance = cornTable ? createCornRack(group) : createToastOven(group);
 
   const food = cornTable
     ? (['corn', 'corn'] as const)
@@ -156,7 +155,16 @@ export function createKitchenWorkbench(dish: HotFoodDish) {
     border: false,
   });
   title.object.position.set(0, 0.31, 0.32);
-  return { group, update };
+  const finished = createKitchenTray([dish]);
+  finished.group.position.set(0.32, 0.516, 0.085);
+  group.add(finished.group);
+  return {
+    group,
+    update(time: number, progress: number | null, ready: number): void {
+      animateAppliance(time, progress);
+      finished.update(dish, ready);
+    },
+  };
 }
 
 export function createKitchenChef(dish: HotFoodDish) {
@@ -177,6 +185,11 @@ export function createKitchenChef(dish: HotFoodDish) {
   const tongAxis = new Vector3(0, 1, 0);
   const hand = cornChef ? chef.group.getObjectByName('KitchenHandL') : undefined;
   const tongs = hand ? new Group() : undefined;
+  const tray = createKitchenTray([dish]);
+  tray.group.position.set(0, 0.35, -0.21);
+  chef.group.add(tray.group);
+  const home = KITCHEN_STATIONS[dish].chefSpot;
+  let previous = home as { x: number; y: number };
   if (tongs) {
     tongs.name = 'kitchen-grill-tongs';
     tongs.visible = false;
@@ -189,9 +202,23 @@ export function createKitchenChef(dish: HotFoodDish) {
   }
   return {
     group: chef.group,
-    update(time: number, hired: boolean, progress: number | null): void {
-      chef.group.visible = hired;
-      if (!hired) return;
+    update(
+      time: number,
+      staff: GameState['hotFood']['chefs'][HotFoodDish],
+      progress: number | null,
+    ): void {
+      chef.group.visible = staff.hired;
+      if (!staff.hired) return;
+      const { position, ingredients, portions } = staff;
+      const dx = position.x - previous.x;
+      const dy = position.y - previous.y;
+      const atWorktable = position.x === home.x && position.y === home.y;
+      const moving = !atWorktable && Math.hypot(dx, dy) > 0.05;
+      previous = { ...position };
+      if (atWorktable) chef.setFacing(cornChef ? 0.07 : -0.07, 1);
+      else if (moving) chef.setFacing(dx, dy);
+      chef.setInventory(ingredients);
+      tray.update(dish, portions);
       chef.setKitchenHands?.(null);
       let tongLift: number | null = null;
       if (progress !== null && cornChef) {
@@ -217,7 +244,7 @@ export function createKitchenChef(dish: HotFoodDish) {
           });
         }
       }
-      chef.animate(time, false);
+      chef.animate(time, moving);
       if (tongs && hand) {
         tongs.visible = tongLift !== null;
         if (tongLift !== null) {
@@ -255,71 +282,95 @@ export function createHotFoodDish(dish: HotFoodDish): Group {
   return food;
 }
 
-export function createHotFoodCounter() {
+export function createKitchenTray(dishes: readonly HotFoodDish[]) {
   const group = new Group();
-  group.name = 'hot-food-counter';
-  block(group, 0, 0.075, 0, 1.29, 0.13, 0.59, dark);
-  block(group, 0, 0.34, 0, 1.33, 0.48, 0.63, copper);
-  block(group, 0, 0.59, 0, 1.34, 0.07, 0.66, warm);
-  block(group, 0, 0.699, -0.29, 1.27, 0.15, 0.045, dark);
-  const glass = new MeshStandardMaterial({
-    color: 0xffeabd,
-    transparent: true,
-    opacity: 0.3,
-    depthWrite: false,
-  });
-  block(group, 0, 0.765, 0.29, 1.26, 0.22, 0.032, warm).material = glass;
-  for (const x of [-0.637, 0.637]) {
-    block(group, x, 0.765, 0.025, 0.035, 0.22, 0.55, warm).material = glass;
-    block(group, x * 0.81, 0.329, 0.316, 0.11, 0.15, 0.036, warm);
+  group.name = 'carried-hot-food';
+  group.visible = false;
+  block(group, 0, 0, 0, 0.34, 0.024, 0.21, 0xa97250);
+  block(group, 0, 0.014, 0, 0.31, 0.012, 0.18, warm, false);
+  const portions = dishes.map((dish) => ({
+    dish,
+    models: Array.from({ length: 4 }, (_, index) => {
+      const portion = createHotFoodDish(dish);
+      portion.scale.setScalar(dish === 'grilledCorn' ? 0.45 : 0.38);
+      portion.position.set(index % 2 ? 0.075 : -0.075, 0.026, index < 2 ? -0.045 : 0.045);
+      if (dish === 'grilledCorn') portion.rotation.y = Math.PI / 2;
+      group.add(portion);
+      return portion;
+    }),
+  }));
+  let previous: string | undefined;
+  return {
+    group,
+    update(dish: HotFoodDish | null, count: number): void {
+      const key = `${dish}:${count}`;
+      if (previous === key) return;
+      previous = key;
+      group.visible = count > 0;
+      for (const batch of portions)
+        batch.models.forEach((model, index) => {
+          model.visible = batch.dish === dish && index < count;
+        });
+    },
+  };
+}
+
+export function createHotFoodShelf(dish: HotFoodDish) {
+  const group = new Group();
+  group.name = `hot-food-shelf:${dish}`;
+  const shelf = HOT_FOOD_SHELVES[dish];
+  const corn = dish === 'grilledCorn';
+  const width = (shelf.halfWidth * 2) / 100;
+  const depth = (shelf.halfDepth * 2) / 100;
+  const accent = corn ? 0x637957 : 0xac674f;
+  block(group, 0, 0.075, 0, width - 0.06, 0.13, depth - 0.06, dark);
+  block(group, 0, 0.3, 0, width - 0.05, 0.39, depth - 0.032, accent);
+  block(group, 0, 0.49, 0, width, 0.068, depth, warm);
+  block(group, 0, 0.551, -depth / 2 + 0.021, width - 0.04, 0.098, 0.042, dark);
+  for (const x of [-width / 2 + 0.02, width / 2 - 0.02]) {
+    block(group, x, 0.551, 0, 0.038, 0.098, depth, warm);
+    block(group, x * 0.71, 0.298, depth / 2, 0.12, 0.12, 0.023, warm);
   }
-  block(group, 0, 0.613, 0.316, 1.19, 0.03, 0.022, C.gold, false);
-
-  const batches = (['grilledCorn', 'tomatoCheeseToast'] as const).map((dish, dishIndex) => {
-    const trayX = dishIndex ? 0.3 : -0.3;
-    block(group, trayX, 0.646, 0.006, 0.54, 0.045, 0.49, 0x77716a);
-    const portions = Array.from({ length: 4 }, (_, index) => {
-      const food = createHotFoodDish(dish);
-      food.scale.setScalar(dish === 'grilledCorn' ? 0.5 : 0.58);
-      food.position.set(trayX + (index % 2 ? 0.124 : -0.124), 0.678, index < 2 ? -0.117 : 0.116);
-      if (dish === 'grilledCorn') food.rotation.y = Math.PI / 2;
-      group.add(food);
-      return food;
-    });
-    return { dish, portions };
+  block(group, 0, 0.529, 0.014, width - 0.11, 0.021, depth - 0.1, 0x665e54);
+  block(group, 0, 0.538, depth / 2, width - 0.085, 0.026, 0.023, C.gold, false);
+  const portions = Array.from({ length: HOT_FOOD.capacity }, (_, index) => {
+    const food = createHotFoodDish(dish);
+    food.scale.setScalar(corn ? 0.57 : 0.63);
+    food.position.set(((index % 4) - 1.5) * 0.22, 0.556, index < 4 ? -0.076 : 0.112);
+    if (corn) food.rotation.y = Math.PI / 2;
+    group.add(food);
+    return food;
   });
 
-  const title = label(group, 'Open kitchen', 1.37, 0.27, {
-    id: 'hot-food:counter',
+  const title = label(group, shelf.label, 1.1, 0.235, {
+    id: `hot-food:shelf:${dish}`,
     kind: 'object',
     mount: 'billboard',
     foreground: '#fff8e8',
-    background: '#813e2a',
+    background: corn ? '#4e644e' : '#814c41',
     border: false,
   });
-  title.object.position.set(0, 0.98, 0.28);
-  const stock = label(group, '', 1.16, 0.23, {
-    id: 'hot-food:stock',
+  title.object.position.set(0, 0.78, 0.064);
+  const stock = label(group, '', 0.59, 0.21, {
+    id: `hot-food:stock:${dish}`,
     kind: 'status',
     mount: 'billboard',
     foreground: '#70432d',
     background: '#fff1d3',
     border: false,
   });
-  stock.object.position.set(0, 0.42, 0.38);
+  stock.object.position.set(0, 0.3, depth / 2 + 0.03);
   const stand = ring(group, 0.17, C.gold, 0.028);
-  stand.position.x = (HOT_FOOD.playerSpot.x - HOT_FOOD.position.x) / 100;
-  stand.position.z = (HOT_FOOD.playerSpot.y - HOT_FOOD.position.y) / 100;
+  stand.position.x = (shelf.stockSpot.x - shelf.position.x) / 100;
+  stand.position.z = (shelf.stockSpot.y - shelf.position.y) / 100;
   return {
     group,
     update(state: GameState): void {
-      const counts = state.hotFood.stock;
-      for (const { dish, portions } of batches) {
-        portions.forEach((portion, index) => {
-          portion.visible = index < counts[dish];
-        });
-      }
-      stock.setText(`🌽 ${counts.grilledCorn}  🍞 ${counts.tomatoCheeseToast}`);
+      const count = state.hotFood.stock[dish];
+      portions.forEach((portion, index) => {
+        portion.visible = index < count;
+      });
+      stock.setText(`${count}/${HOT_FOOD.capacity}`);
     },
   };
 }

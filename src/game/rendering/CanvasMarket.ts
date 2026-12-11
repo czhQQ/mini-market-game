@@ -13,7 +13,12 @@ import { availableCartCount } from '../data/carts';
 import { FISH_BANK, FISH_BATCH_SIZE, FISH_POND, FISH_TANK, fisheryUnlocked } from '../data/fishery';
 import { GAME_CONFIG as G } from '../data/gameConfig';
 import { HOT_FOOD, HOT_FOOD_MENU } from '../data/hotFood';
-import { KITCHEN_LAYOUT, KITCHEN_STATIONS } from '../data/kitchenLayout';
+import {
+  HOT_FOOD_RETAIL_BOUNDS,
+  HOT_FOOD_SHELVES,
+  KITCHEN_LAYOUT,
+  KITCHEN_STATIONS,
+} from '../data/kitchenLayout';
 import { MACHINES } from '../data/machines';
 import { OFFICE, OFFICE_ROOMS, OFFICE_WALLS, OFFICE_FURNITURE } from '../data/office';
 import { plotCount, plotPosition, productById, PRODUCTS, shelfBuilt } from '../data/products';
@@ -26,7 +31,7 @@ import {
   storeWalls,
   type Rect,
 } from '../data/worldLayout';
-import type { GameState, ProductId, ShopStyle, Vec2 } from '../types';
+import type { GameState, HotFoodDish, ProductId, ShopStyle, Vec2 } from '../types';
 import { t } from '../../i18n';
 import { SHOP_THEME_PALETTES, SHOP_THEME_PLANTERS } from './shopThemes';
 import { itemCount, uncommittedItems } from '../systems/InventorySystem';
@@ -57,6 +62,7 @@ const produce: Record<ProductId, string> = {
   fish: '🐟',
 };
 const tint = (n: number) => '#' + n.toString(16).padStart(6, '0');
+const hotFoodIcon: Record<HotFoodDish, string> = { grilledCorn: '🌽', tomatoCheeseToast: '🍞' };
 
 /** A top-down view of the same simulation when the device cannot render the 3D scene. */
 export class CanvasMarket {
@@ -69,6 +75,7 @@ export class CanvasMarket {
   private scale = 1;
   private previousDriveRunner: Vec2 | undefined;
   private driveRunnerFacing: Vec2 = { x: 1, y: 0 };
+  private readonly chefMotion: Partial<Record<HotFoodDish, { position: Vec2; facing: Vec2 }>> = {};
 
   constructor(private readonly host: HTMLElement) {
     const ctx = this.canvas.getContext('2d');
@@ -319,35 +326,38 @@ export class CanvasMarket {
     this.text({ x, y: y - 49 }, t('Combo display'), 17, '#86502b');
     this.text({ x, y: y + 29 }, `×${count} · $${BREAKFAST_COMBO.price}`, 15, '#fff8e8');
   }
-  private drawHotFoodCounter(state: GameState, time: number): void {
+  private drawHotFood(state: GameState, time: number): void {
     if (!state.hotFood.purchased) return;
-    const { x, y } = HOT_FOOD.position;
-    const { grilledCorn, tomatoCheeseToast } = state.hotFood.stock;
-    const c = this.ctx;
-    c.fillStyle = '#953f26';
-    c.fillRect(
-      x - HOT_FOOD.halfWidth,
-      y - HOT_FOOD.halfDepth,
-      HOT_FOOD.halfWidth * 2,
-      HOT_FOOD.halfDepth * 2,
-    );
-    c.fillStyle = '#ffdf9e';
-    c.fillRect(x - 61, y - 23, 122, 40);
-    this.text({ x, y: y - 47 }, t('Open kitchen'), 17, '#793a26');
-    this.text({ x: x - 30, y: y + 7 }, `🌽 ${grilledCorn}`, 17, '#713c26');
-    this.text({ x: x + 30, y: y + 7 }, `🍞 ${tomatoCheeseToast}`, 17, '#713c26');
-    this.spot(HOT_FOOD.playerSpot);
+    this.floor(HOT_FOOD_RETAIL_BOUNDS, '#ead29f');
+    this.text({ x: 1100, y: 174 }, t('Hot food'), 16, '#734a36');
+    this.text(HOT_FOOD.playerSpot, t('Open kitchen'), 17, '#526758');
     for (const dish of HOT_FOOD_MENU) {
-      const { label, center, chefSpot, playerSpot } = KITCHEN_STATIONS[dish];
+      const shelf = HOT_FOOD_SHELVES[dish];
+      const { x, y } = shelf.position;
+      const count = state.hotFood.stock[dish];
+      const corn = dish === 'grilledCorn';
+      this.floor(
+        rectangle(shelf.position, shelf.halfWidth, shelf.halfDepth),
+        corn ? '#567653' : '#a96651',
+      );
+      this.floor(rectangle(shelf.position, shelf.halfWidth - 5, 11), '#f6dfac');
+      for (let index = 0; index < count; index++)
+        this.text(
+          { x: x - 33 + (index % 4) * 22, y: y + (index < 4 ? -6 : 5) },
+          hotFoodIcon[dish],
+          13,
+          '#713c26',
+        );
+      this.text({ x, y: y - 33 }, t(shelf.label), 14, corn ? '#375833' : '#724941');
+      this.text({ x, y: y + 16 }, `${count}/${HOT_FOOD.capacity}`, 12, '#fff8e8');
+      this.spot(shelf.stockSpot);
+    }
+    for (const dish of HOT_FOOD_MENU) {
+      const { label, center, playerSpot } = KITCHEN_STATIONS[dish];
       const cornTable = dish === 'grilledCorn';
       const staff = state.hotFood.chefs[dish];
       const staffProgress = kitchenCookingProgress(state, dish, 'chef');
       const progress = staffProgress ?? kitchenCookingProgress(state, dish, 'player');
-      if (staff.hired) {
-        this.person(chefSpot, cornTable ? '#6e925c' : '#ad7265');
-        for (const dx of [-5, 0, 5])
-          this.circle({ x: chefSpot.x + dx, y: chefSpot.y - 21 }, 4, '#fff9e8');
-      }
       this.floor(
         rectangle(center, KITCHEN_LAYOUT.prepHalfWidth, KITCHEN_LAYOUT.prepHalfDepth),
         '#a76f4d',
@@ -358,6 +368,7 @@ export class CanvasMarket {
         this.circle({ x: center.x + 33, y: center.y + 8 }, 14, '#688756');
         this.text({ x: center.x + 33, y: center.y + 8 }, '🌽', 16, '#5b3c2b');
         if (staffProgress !== null && staffProgress > 0.34 && staffProgress < 0.7) {
+          const chefSpot = staff.position;
           const turn = cornFlipAmount(staffProgress);
           const hand = { x: chefSpot.x - 11, y: chefSpot.y + 17 + 11 * Math.sin(turn * Math.PI) };
           this.line(hand, { x: center.x - 14, y: center.y - 11 }, '#aeb8ad', 4);
@@ -372,9 +383,47 @@ export class CanvasMarket {
             this.circle({ x: center.x - 8 + out * 25 + dx, y: center.y - 19 }, 3.5, '#e4b38b');
         }
       }
+      const ready = state.hotFood.ready[dish] + (cornTable ? state.hotFood.reserveCorn : 0);
+      if (ready) {
+        const portions = { x: center.x + 32, y: center.y + 6 };
+        this.floor(rectangle(portions, 21, 13), '#d2a76e');
+        this.text(portions, `${hotFoodIcon[dish]} ×${ready}`, 13, '#593f32');
+      }
       this.text({ x: center.x, y: center.y + 34 }, t(label), 14, cornTable ? '#375833' : '#724941');
       this.spot(playerSpot);
     }
+    for (const dish of HOT_FOOD_MENU) {
+      const { hired, position, ingredients, portions } = state.hotFood.chefs[dish];
+      if (!hired) continue;
+      const previous = this.chefMotion[dish];
+      const dx = position.x - (previous?.position.x ?? position.x);
+      const dy = position.y - (previous?.position.y ?? position.y);
+      const distance = Math.hypot(dx, dy);
+      const moving = distance > 0.05;
+      const facing = moving
+        ? { x: dx / distance, y: dy / distance }
+        : (previous?.facing ?? { x: 0, y: 1 });
+      this.chefMotion[dish] = { position: { ...position }, facing };
+      this.person(position, dish === 'grilledCorn' ? '#6e925c' : '#ad7265', '', {
+        stride: moving ? Math.sin(time / 95) * 4 : 0,
+        facing,
+      });
+      for (const dx of [-5, 0, 5])
+        this.circle({ x: position.x + dx, y: position.y - 21 }, 4, '#fff9e8');
+      const ingredient = PRODUCTS.find(({ id }) => ingredients[id] > 0);
+      if (portions || ingredient) {
+        this.drawFoodTray(
+          { x: position.x + facing.x * 15, y: position.y + facing.y * 10 },
+          portions || !ingredient ? hotFoodIcon[dish] : produce[ingredient.id],
+          portions || itemCount(ingredients),
+        );
+      }
+    }
+  }
+  private drawFoodTray(position: Vec2, item: string, count: number): void {
+    this.floor(rectangle(position, 17, 8), '#a97250');
+    this.floor(rectangle(position, 15, 6), '#fae0a8');
+    this.text(position, `${item}×${count}`, 12, '#513f31');
   }
   private drawKitchenCornRack(center: Vec2, progress: number | null, time: number): void {
     const c = this.ctx;
@@ -666,7 +715,7 @@ export class CanvasMarket {
     this.station(G.trash, '♻', '回收', '#becbbe');
     this.drawAvaFurniture(state);
     this.drawComboDisplay(state);
-    this.drawHotFoodCounter(state, time);
+    this.drawHotFood(state, time);
     const counter = theme ? tint(theme.checkout) : '#b8d6b7';
     this.station(G.checkout, '🧾', '收银台', counter);
     this.spot(G.cashierSpot);
@@ -723,7 +772,15 @@ export class CanvasMarket {
     if (state.security.police) this.person(state.security.police, '#52659c');
     this.circle(state.player, 14, '#ffda75');
     const carried = PRODUCTS.find((p) => state.inventory[p.id] > 0);
-    this.person(state.player, '#eb855c', carried ? produce[carried.id] : '');
+    const tray = state.hotFood.playerTray;
+    this.person(state.player, '#eb855c', !tray && carried ? produce[carried.id] : '');
+    if (tray) {
+      this.drawFoodTray(
+        { x: state.player.x, y: state.player.y + 12 },
+        hotFoodIcon[tray.dish],
+        tray.quantity,
+      );
+    }
   }
   dispose(): void {
     this.canvas.remove();
