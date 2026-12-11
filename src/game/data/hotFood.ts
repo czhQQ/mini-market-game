@@ -1,26 +1,36 @@
-import type { GameState, HotFoodDish, HotFoodState, ProductId } from '../types';
+import type { GameState, HotFoodDish, HotFoodState, ProductDefinition, ProductId } from '../types';
 import { GAME_CONFIG } from './gameConfig';
+import { KITCHEN_LAYOUT } from './kitchenLayout';
 import { emptyItems, productById } from './products';
-import { playerLevel } from './upgrades';
 
 export const HOT_FOOD = {
-  position: { x: 1100, y: 365 },
-  playerSpot: { x: 1100, y: 305 },
+  position: KITCHEN_LAYOUT.counter,
+  playerSpot: KITCHEN_LAYOUT.playerSpot,
   halfWidth: 68,
   halfDepth: 34,
   cost: 1250,
+  chefCost: 900,
   capacity: 8,
   batchSize: 4,
-  toastCookMs: 7000,
-} as const;
-
-export const HOT_FOOD_DISHES = {
-  grilledCorn: { name: 'Grilled corn plate', price: 29 },
-  tomatoCheeseToast: { name: 'Tomato cheese toast', price: 99 },
 } as const;
 
 export const HOT_FOOD_TOAST_INGREDIENTS = ['bread', 'cheese', 'tomatoPaste'] as const;
-export const HOT_FOOD_INGREDIENTS = ['grilledCorn', ...HOT_FOOD_TOAST_INGREDIENTS] as const;
+export const HOT_FOOD_INGREDIENTS = ['corn', ...HOT_FOOD_TOAST_INGREDIENTS] as const;
+
+export const HOT_FOOD_DISHES: Record<
+  HotFoodDish,
+  { name: string; price: number; ingredients: readonly ProductId[]; cookMs: number }
+> = {
+  grilledCorn: { name: 'Grilled corn plate', price: 29, ingredients: ['corn'], cookMs: 6000 },
+  tomatoCheeseToast: {
+    name: 'Tomato cheese toast',
+    price: 99,
+    ingredients: HOT_FOOD_TOAST_INGREDIENTS,
+    cookMs: 7000,
+  },
+};
+
+export const HOT_FOOD_MENU = ['grilledCorn', 'tomatoCheeseToast'] as const;
 
 export function createHotFood(): HotFoodState {
   return {
@@ -30,15 +40,33 @@ export function createHotFood(): HotFoodState {
     revenue: 0,
     carried: emptyItems(),
     staged: emptyItems(),
-    toastRemainingMs: 0,
-    toastReady: 0,
+    ready: { grilledCorn: 0, tomatoCheeseToast: 0 },
+    manualJob: null,
+    chef: { hired: false, dish: 'grilledCorn', target: 2, job: null },
+    pantryCorn: 0,
+    reserveCorn: 0,
   };
 }
 
 export function hotFoodUnlocked(state: GameState): boolean {
+  return state.upgrades.expansion >= 3 && state.unlockedProducts.includes('corn');
+}
+
+export function hotFoodDishUnlocked(state: GameState, dish: HotFoodDish): boolean {
+  return HOT_FOOD_DISHES[dish].ingredients.every((id) => state.unlockedProducts.includes(id));
+}
+
+export function hotFoodCookMs(state: GameState, dish: HotFoodDish): number {
+  return Math.round(
+    HOT_FOOD_DISHES[dish].cookMs / (1 + 0.18 * Math.max(0, state.upgrades.grillMachine - 1)),
+  );
+}
+
+export function hotFoodChefShortage(state: GameState): ProductId | null {
   return (
-    playerLevel(state.xp) >= 15 &&
-    HOT_FOOD_INGREDIENTS.every((id) => state.unlockedProducts.includes(id))
+    HOT_FOOD_DISHES[state.hotFood.chef.dish].ingredients.find(
+      (id) => state.shelves[id] + (id === 'corn' ? state.hotFood.pantryCorn : 0) === 0,
+    ) ?? null
   );
 }
 
@@ -46,7 +74,10 @@ export function atHotFoodCounter(state: GameState): boolean {
   const { x, y } = state.player;
   return (
     state.hotFood.purchased &&
-    Math.hypot(x - HOT_FOOD.playerSpot.x, y - HOT_FOOD.playerSpot.y) <= 42
+    Math.hypot(
+      Math.max(0, Math.abs(x - HOT_FOOD.position.x) - HOT_FOOD.halfWidth),
+      Math.max(0, Math.abs(y - HOT_FOOD.position.y) - HOT_FOOD.halfDepth),
+    ) <= 44
   );
 }
 
@@ -63,21 +94,28 @@ export function hotFoodShelvedRoom(state: GameState, dish: HotFoodDish): number 
 
 export function hotFoodShelfPickup(state: GameState, room: number) {
   if (!state.hotFood.purchased || room <= 0) return null;
-  const { staged, toastRemainingMs, toastReady } = state.hotFood;
+  const { staged } = state.hotFood;
+  let nearest: { product: ProductId; quantity: number; shelf: ProductDefinition['shelf'] } | null =
+    null;
+  let shortest = Infinity;
   for (const product of HOT_FOOD_INGREDIENTS) {
     if (!state.unlockedProducts.includes(product)) continue;
-    if (product !== 'grilledCorn' && (toastRemainingMs || toastReady)) continue;
     const shelf = productById(product)!.shelf;
-    if (
-      Math.hypot(state.player.x - shelf.x, state.player.y - shelf.y) > GAME_CONFIG.interactionRadius
-    )
-      continue;
+    const side = Boolean(shelf.facing);
+    const distance = Math.hypot(
+      Math.max(0, Math.abs(state.player.x - shelf.x) - (side ? 44 : 78)),
+      Math.max(0, Math.abs(state.player.y - shelf.y) - (side ? 78 : 44)),
+    );
+    if (distance > GAME_CONFIG.interactionRadius / 2 || distance >= shortest) continue;
     const quantity = Math.min(
       room,
       state.shelves[product],
       HOT_FOOD.batchSize - staged[product] - hotFoodBasketCount(state, product),
     );
-    if (quantity > 0) return { product, quantity, shelf };
+    if (quantity > 0) {
+      nearest = { product, quantity, shelf };
+      shortest = distance;
+    }
   }
-  return null;
+  return nearest;
 }

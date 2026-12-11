@@ -4,6 +4,7 @@ import { BREAKFAST_COMBO } from './comboDisplay';
 import { GAME_CONFIG } from './gameConfig';
 import { FISH_POND, fisheryUnlocked } from './fishery';
 import { HOT_FOOD } from './hotFood';
+import { KITCHEN_LAYOUT } from './kitchenLayout';
 import { MACHINES } from './machines';
 import { PRODUCTS, shelfBuilt } from './products';
 import type { GameState, Vec2 } from '../types';
@@ -25,6 +26,56 @@ export const STORE_WALLS: Rect[] = [
   { left: 100, right: 1000, top: 1090, bottom: 1110 },
   { left: 1200, right: 2100, top: 1090, bottom: 1110 },
 ];
+const kitchenBounds = KITCHEN_LAYOUT.bounds;
+export const KITCHEN_REAR_OPENING: Rect = {
+  ...STORE_WALLS[0],
+  left: kitchenBounds.left,
+  right: kitchenBounds.right,
+};
+export const STORE_WALLS_WITH_OPENING: Rect[] = [
+  { ...STORE_WALLS[0], right: kitchenBounds.left },
+  { ...STORE_WALLS[0], left: kitchenBounds.right },
+  ...STORE_WALLS.slice(1),
+];
+export const KITCHEN_WALLS: Rect[] = [
+  {
+    left: kitchenBounds.left - 10,
+    right: kitchenBounds.right + 10,
+    top: kitchenBounds.top,
+    bottom: kitchenBounds.top + 20,
+  },
+  {
+    left: kitchenBounds.left - 10,
+    right: kitchenBounds.left + 10,
+    top: kitchenBounds.top,
+    bottom: STORE_WALLS[0].bottom,
+  },
+  {
+    left: kitchenBounds.right - 10,
+    right: kitchenBounds.right + 10,
+    top: kitchenBounds.top,
+    bottom: STORE_WALLS[0].bottom,
+  },
+];
+const OPEN_KITCHEN_STORE_WALLS = [...STORE_WALLS_WITH_OPENING, ...KITCHEN_WALLS];
+
+export const storeWalls = (state: GameState): Rect[] =>
+  state.hotFood.purchased ? OPEN_KITCHEN_STORE_WALLS : STORE_WALLS;
+
+const ORIGINAL_NORTH_BOUNDARY: Rect[] = [
+  {
+    left: GAME_CONFIG.bounds.left - 1024,
+    right: kitchenBounds.left,
+    top: kitchenBounds.top - 1024,
+    bottom: GAME_CONFIG.bounds.top,
+  },
+  {
+    left: kitchenBounds.right,
+    right: GAME_CONFIG.bounds.right + 1024,
+    top: kitchenBounds.top - 1024,
+    bottom: GAME_CONFIG.bounds.top,
+  },
+];
 export const rectangle = (point: Vec2, halfWidth: number, halfDepth: number): Rect => ({
   left: point.x - halfWidth,
   right: point.x + halfWidth,
@@ -32,7 +83,7 @@ export const rectangle = (point: Vec2, halfWidth: number, halfDepth: number): Re
   bottom: point.y + halfDepth,
 });
 export function worldSolids(state: GameState): Rect[] {
-  const solids = [...STORE_WALLS, ...OFFICE_WALLS, ...OFFICE_FURNITURE];
+  const solids = [...storeWalls(state), ...OFFICE_WALLS, ...OFFICE_FURNITURE];
   for (const product of PRODUCTS)
     if (shelfBuilt(state, product)) {
       const side = Boolean(product.shelf.facing);
@@ -56,8 +107,17 @@ export function worldSolids(state: GameState): Rect[] {
   if (avaHandoffUnlocked(state)) solids.push(rectangle(AVA_HANDOFF, 60, 33));
   if (state.career.avaOrders.displayPurchased) solids.push(rectangle(AVA_DISPLAY, 64, 38));
   if (state.comboDisplay.purchased) solids.push(rectangle(BREAKFAST_COMBO.position, 64, 38));
-  if (state.hotFood.purchased)
+  if (state.hotFood.purchased) {
     solids.push(rectangle(HOT_FOOD.position, HOT_FOOD.halfWidth, HOT_FOOD.halfDepth));
+    solids.push(
+      rectangle(
+        KITCHEN_LAYOUT.prepBench,
+        KITCHEN_LAYOUT.prepHalfWidth,
+        KITCHEN_LAYOUT.prepHalfDepth,
+      ),
+      ...ORIGINAL_NORTH_BOUNDARY,
+    );
+  }
   if (fisheryUnlocked(state))
     solids.push(rectangle(FISH_POND, FISH_POND_HALF_WIDTH, FISH_POND_HALF_DEPTH));
   return solids;

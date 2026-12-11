@@ -17,7 +17,7 @@ export type ProductId =
   | 'bread'
   | 'carrotJuice'
   | 'fish';
-export type MachineId = 'paste' | 'coffee' | 'dairy' | 'grill' | 'kettle' | 'oven' | 'press';
+export type MachineId = 'paste' | 'coffee' | 'dairy' | 'kettle' | 'oven' | 'press';
 export type UpgradeId =
   | 'sprint'
   | 'shelf'
@@ -295,6 +295,12 @@ export interface MarketRhythmState {
 }
 export type HotFoodDish = 'grilledCorn' | 'tomatoCheeseToast';
 
+export interface KitchenJob {
+  dish: HotFoodDish;
+  quantity: number;
+  remainingMs: number;
+}
+
 export interface HotFoodState {
   purchased: boolean;
   stock: Record<HotFoodDish, number>;
@@ -302,8 +308,11 @@ export interface HotFoodState {
   revenue: number;
   carried: ItemCounts;
   staged: ItemCounts;
-  toastRemainingMs: number;
-  toastReady: number;
+  ready: Record<HotFoodDish, number>;
+  manualJob: KitchenJob | null;
+  chef: { hired: boolean; dish: HotFoodDish; target: 2 | 4; job: KitchenJob | null };
+  pantryCorn: number;
+  reserveCorn: number;
 }
 export interface GameState {
   version: 2;

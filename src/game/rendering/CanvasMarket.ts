@@ -13,6 +13,7 @@ import { availableCartCount } from '../data/carts';
 import { FISH_BANK, FISH_BATCH_SIZE, FISH_POND, FISH_TANK, fisheryUnlocked } from '../data/fishery';
 import { GAME_CONFIG as G } from '../data/gameConfig';
 import { HOT_FOOD } from '../data/hotFood';
+import { KITCHEN_LAYOUT } from '../data/kitchenLayout';
 import { MACHINES } from '../data/machines';
 import { OFFICE, OFFICE_ROOMS, OFFICE_WALLS, OFFICE_FURNITURE } from '../data/office';
 import { plotCount, plotPosition, productById, PRODUCTS, shelfBuilt } from '../data/products';
@@ -21,8 +22,8 @@ import { cartCapacity, checkoutDuration } from '../data/upgrades';
 import {
   FISH_POND_HALF_DEPTH,
   FISH_POND_HALF_WIDTH,
-  STORE_WALLS,
   rectangle,
+  storeWalls,
   type Rect,
 } from '../data/worldLayout';
 import type { GameState, ProductId, ShopStyle, Vec2 } from '../types';
@@ -317,10 +318,25 @@ export class CanvasMarket {
     );
     c.fillStyle = '#ffdf9e';
     c.fillRect(x - 61, y - 23, 122, 40);
-    this.text({ x, y: y - 46 }, t('Hot food counter'), 17, '#793a26');
+    this.text({ x, y: y - 47 }, t('Open kitchen'), 17, '#793a26');
     this.text({ x: x - 30, y: y + 7 }, `🌽 ${grilledCorn}`, 17, '#713c26');
     this.text({ x: x + 30, y: y + 7 }, `🍞 ${tomatoCheeseToast}`, 17, '#713c26');
     this.spot(HOT_FOOD.playerSpot);
+    const bench = KITCHEN_LAYOUT.prepBench;
+    this.floor(
+      rectangle(bench, KITCHEN_LAYOUT.prepHalfWidth, KITCHEN_LAYOUT.prepHalfDepth),
+      '#737c72',
+    );
+    this.floor(rectangle(bench, 86, 22), '#e7d9bc');
+    this.floor(rectangle({ x: bench.x - 47, y: bench.y }, 32, 16), '#484445');
+    const heat = state.hotFood.manualJob || state.hotFood.chef.job ? '#e68646' : '#898683';
+    for (const dx of [-61, -33]) this.circle({ x: bench.x + dx, y: bench.y }, 9, heat);
+    this.floor(rectangle({ x: bench.x + 39, y: bench.y }, 34, 16), '#a56748');
+    if (state.hotFood.chef.hired) {
+      const chef = KITCHEN_LAYOUT.chefSpot;
+      this.person(chef, '#a66040');
+      for (const dx of [-5, 0, 5]) this.circle({ x: chef.x + dx, y: chef.y - 21 }, 4, '#fff9e8');
+    }
   }
   private swimFish(
     center: Vec2,
@@ -499,6 +515,7 @@ export class CanvasMarket {
     c.textAlign = 'center';
     c.textBaseline = 'middle';
     this.floor(G.storeBounds, theme ? tint(theme.floor) : '#f5eed8');
+    if (state.hotFood.purchased) this.floor(KITCHEN_LAYOUT.bounds, '#eee0ca');
     this.floor(OFFICE.bounds, '#e2d5b9');
     this.floor({ left: -820, right: 2250, top: 1110, bottom: 1215 }, '#e2cc9f');
     this.floor({ left: 990, right: 1190, top: 1210, bottom: 2390 }, '#e2cc9f');
@@ -521,7 +538,7 @@ export class CanvasMarket {
         '#465343',
       );
     }
-    for (const rect of STORE_WALLS) this.floor(rect, theme ? tint(theme.trim) : '#578575');
+    for (const rect of storeWalls(state)) this.floor(rect, theme ? tint(theme.trim) : '#578575');
     if (style !== 'classic') this.drawShopTheme(style);
     for (const rect of OFFICE_WALLS) this.floor(rect, '#9b896b');
     for (const rect of OFFICE_FURNITURE) this.floor(rect, '#af896c');

@@ -5,6 +5,7 @@ import { sprintDuration } from '../data/movement';
 import { GAME_CONFIG } from '../data/gameConfig';
 import { FISH_BANK, FISH_TANK, fisheryUnlocked } from '../data/fishery';
 import { HOT_FOOD } from '../data/hotFood';
+import { northernWalkBound } from '../data/kitchenLayout';
 import { PRODUCTS, plotCount, plotPosition, productById } from '../data/products';
 import { MACHINES } from '../data/machines';
 import type { GameEvent, GameState, UpgradeId, Vec2, PlayerInput } from '../types';
@@ -15,7 +16,7 @@ import { FarmingSystem } from './FarmingSystem';
 import { FisherySystem } from './FisherySystem';
 import { InventorySystem, uncommittedItems } from './InventorySystem';
 import { createInitialState } from './SaveSystem';
-import { UpgradeSystem } from './UpgradeSystem';
+import { UpgradeSystem, applyUpgradeEffects } from './UpgradeSystem';
 import { MachineSystem } from './MachineSystem';
 import { WorkerSystem } from './WorkerSystem';
 import { ProgressionSystem } from './ProgressionSystem';
@@ -85,9 +86,10 @@ export class GameEngine {
     this.career = new CareerSystem(state, this.economy, emit);
     this.inventory = new InventorySystem(state);
     this.avaOrders = new AvaOrderSystem(state, this.economy, this.inventory, emit);
-    this.hotFood = new HotFoodSystem(state, this.economy, this.inventory, emit, () =>
-      this.repairPlacement(HOT_FOOD.playerSpot),
-    );
+    this.hotFood = new HotFoodSystem(state, this.economy, this.inventory, emit, () => {
+      applyUpgradeEffects(state);
+      this.repairPlacement(HOT_FOOD.playerSpot);
+    });
     this.fishery = new FisherySystem(state, this.economy, this.inventory);
     this.rush = new RushHourSystem(state, emit);
     this.marketRhythm = new MarketRhythmSystem(state);
@@ -116,6 +118,8 @@ export class GameEngine {
   }
 
   purchaseUpgrade(id: UpgradeId): boolean {
+    if (id === 'grillMachine')
+      return this.state.hotFood.purchased ? this.hotFood.upgrade() : this.hotFood.buy();
     if (!this.upgrades.purchase(id)) return false;
     const machine = MACHINES.find((entry) => entry.upgrade === id);
     const loadingSide =
@@ -253,7 +257,10 @@ export class GameEngine {
       GAME_CONFIG.areaBounds[this.state.upgrades.expansion],
       Math.max(bounds.left, this.state.player.x + input.x * scale),
     );
-    const y = Math.min(bounds.bottom, Math.max(bounds.top, this.state.player.y + input.y * scale));
+    const y = Math.min(
+      bounds.bottom,
+      Math.max(northernWalkBound(this.state), this.state.player.y + input.y * scale),
+    );
     if (
       this.canWalk({ x, y: this.state.player.y }) &&
       clearMovement(this.state, this.state.player, { x, y: this.state.player.y }, 'manager')

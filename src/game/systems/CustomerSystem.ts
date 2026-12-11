@@ -210,7 +210,7 @@ export class CustomerSystem {
   private spawn(): void {
     const spotsPerProduct = 3 + Math.min(2, this.state.upgrades.expansion);
     const choices = this.state.unlockedProducts.filter(
-      (id) => this.shoppersFor(id).length < spotsPerProduct,
+      (id) => id !== 'grilledCorn' && this.shoppersFor(id).length < spotsPerProduct,
     );
     if (!choices.length) return;
     const id = this.nextId++;
@@ -356,6 +356,7 @@ export class CustomerSystem {
     if (!taken) {
       const alternative = this.state.unlockedProducts.find(
         (id) =>
+          id !== 'grilledCorn' &&
           id !== customer.targetProduct &&
           this.state.shelves[id] > 0 &&
           this.shoppersFor(id).length < 3,
@@ -374,6 +375,7 @@ export class CustomerSystem {
     if (remainingCustomerNeed(customer) > 0) return;
     const second = this.state.unlockedProducts.find(
       (id) =>
+        id !== 'grilledCorn' &&
         id !== customer.targetProduct &&
         !customer.basket[id] &&
         this.state.shelves[id] > 0 &&

@@ -73,13 +73,16 @@ test('expanded delivery route does not pick up crops, and all display types reta
     { ids: UPGRADES.map((u) => u.id) },
   );
   await page.waitForFunction(() => !!window.__MARKET__.world.scene.getObjectByName('shelf-bread'));
-  const kinds = await page.evaluate(() => {
+  const displays = await page.evaluate(() => {
     const { world } = window.__MARKET__;
-    return ['tomato', 'egg', 'grilledCorn', 'groundCoffee', 'bread'].map(
-      (id) => world.scene.getObjectByName(`shelf-${id}`)?.userData.displayKind,
-    );
+    return {
+      shelves: ['tomato', 'egg', 'groundCoffee', 'bread'].map(
+        (id) => world.scene.getObjectByName(`shelf-${id}`)?.userData.displayKind,
+      ),
+      kitchen: world.scene.getObjectByName('hot-food-counter')?.visible,
+    };
   });
-  expect(kinds).toEqual(['produce', 'chilled', 'heated', 'pantry', 'bakery']);
+  expect(displays).toEqual({ shelves: ['produce', 'chilled', 'pantry', 'bakery'], kitchen: true });
   const result = await page.evaluate((destination) => {
     const { engine, setPaused, world } = window.__MARKET__;
     setPaused(true);

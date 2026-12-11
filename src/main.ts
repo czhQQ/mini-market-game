@@ -53,6 +53,7 @@ import { fisheryPanel, fisherySupplyPanel, refreshFisheryPanel } from './game/ui
 import {
   hotFoodCounterPanel,
   hotFoodOverview,
+  hotFoodStaffCard,
   refreshHotFoodCounter,
 } from './game/ui/HotFoodPanel';
 import { marketSettingsPanel } from './game/ui/MarketSettingsPanel';
@@ -432,7 +433,7 @@ async function openMarket(): Promise<void> {
     if (!ready || document.querySelector('dialog[open]') || !atHotFoodCounter(engine.state)) return;
     hotFoodWasPaused = paused;
     setPaused(true);
-    hotFoodDialog.innerHTML = html(hotFoodCounterPanel());
+    hotFoodDialog.innerHTML = html(hotFoodCounterPanel(engine.state));
     refreshHotFoodCounter(hotFoodDialog, engine.state);
     hotFoodDialog.showModal();
   }
@@ -452,20 +453,26 @@ async function openMarket(): Promise<void> {
     }
 
     const { hotFood } = engine;
+    const { hotFoodStage, hotFoodCook, hotFoodPlate, chefDish, chefTarget } = button.dataset;
+    const dish = hotFoodStage ?? hotFoodCook ?? hotFoodPlate ?? chefDish;
     let feedback = '';
-    if (button.id === 'hot-food-stock-corn' && hotFood.stockCorn())
-      feedback = 'Grilled corn plated';
-    else if (button.id === 'hot-food-stage' && hotFood.stageToastIngredients())
-      feedback = 'Ingredients set aside at the counter';
-    else if (button.id === 'hot-food-cook' && hotFood.startToast()) feedback = 'Toast is cooking';
-    else if (button.id === 'hot-food-stock-toast' && hotFood.stockToast())
-      feedback = 'Toast stocked in the warmer';
-    else if (button.id === 'hot-food-release' && hotFood.releaseIngredients())
+    if (dish === 'grilledCorn' || dish === 'tomatoCheeseToast') {
+      if (hotFoodStage && hotFood.stageIngredients(dish))
+        feedback = 'Ingredients set aside at the counter';
+      else if (hotFoodCook && hotFood.startCooking(dish)) feedback = 'Cooking started';
+      else if (hotFoodPlate && hotFood.stockDish(dish)) feedback = 'Food plated';
+      else if (chefDish && hotFood.setChefDish(dish)) feedback = 'Chef plan updated';
+    } else if (button.id === 'hot-food-hire-chef' && hotFood.hireChef()) {
+      feedback = 'Chef hired';
+    } else if (chefTarget === '2' || chefTarget === '4') {
+      if (hotFood.setChefTarget(chefTarget === '2' ? 2 : 4)) feedback = 'Chef plan updated';
+    } else if (button.id === 'hot-food-release' && hotFood.releaseIngredients()) {
       feedback = 'Ingredients returned to your basket';
+    }
     if (!feedback) return;
 
     runtime.persist();
-    if (button.id === 'hot-food-cook' && engine.state.safePause) {
+    if (hotFoodCook && engine.state.safePause) {
       hotFoodDialog.close();
       return;
     }
@@ -720,7 +727,7 @@ async function openMarket(): Promise<void> {
     const state = engine.state;
     const recommended = recommendedUpgrades(state);
     const showingStaff = managementCategory === 'staff';
-    const assignments = showingStaff ? staffPanel(state) : '';
+    const assignments = showingStaff ? `${staffPanel(state)}${hotFoodStaffCard(state)}` : '';
     const staffPriority = (id: UpgradeId) => (id === 'cashier' ? 2 : id === 'helpers' ? 1 : 0);
     const rushCard = `<section class="rush-card" aria-label="Rush hour challenge">
     <div><strong>Optional rush hour · 90 seconds</strong><p>Pick a challenge that fits your shop. No cash penalty. ${state.safePause ? 'Safe pause freezes challenge timers in menus.' : 'Timers keep running in Manage.'}</p></div>
@@ -737,7 +744,7 @@ async function openMarket(): Promise<void> {
     <div class="management-summary"><span>${icon('coin', 18)} <strong id="management-money">$${state.money.toLocaleString()}</strong></span><span>${icon('star', 16)} <span id="management-xp"></span></span><span>${state.workers.length} ${state.workers.length === 1 ? 'helper' : 'helpers'} working</span></div>
     <div class="management-tabs" role="tablist" aria-label="Management categories">${managementTabs.map((entry) => `<button id="management-tab-${entry.id}" role="tab" aria-selected="${entry.id === managementCategory}" aria-controls="management-panel" tabindex="${entry.id === managementCategory ? 0 : -1}" data-category="${entry.id}">${icon(entry.icon, 18)}${entry.title}</button>`).join('')}</div>
     <div class="management-content" id="management-panel" role="tabpanel" aria-labelledby="management-tab-${managementCategory}" tabindex="0">${managementCategory === 'goals' ? `${marketRhythmPanel(state)}${avaOrdersPanel(state)}${goalsPanel(state)}${rushCard}<details class="future-upgrades"><summary>Player-level roadmap</summary>${progressionOverview()}</details>` : showingStaff ? '' : insightPanel(state)}${managementCategory === 'machines' ? `${hotFoodOverview(state)}${productionPanel(state)}` : ''}${managementCategory === 'farms' ? fisheryPanel(state) : ''}${showingStaff ? assignments : `<p class="management-intro">${tab.subtitle}</p>`}${assignments ? '<h3 id="staff-upgrades-heading" tabindex="-1">Hire and upgrade</h3>' : ''}<div class="upgrade-grid">${UPGRADES.filter(
-      (upgrade) => upgrade.category === managementCategory,
+      (upgrade) => upgrade.category === managementCategory && upgrade.id !== 'grillMachine',
     )
       .sort(
         (a, b) =>
@@ -806,6 +813,14 @@ async function openMarket(): Promise<void> {
       managementCategory === 'goals' ? avaPanelStateKey(state) : null,
       managementCategory === 'goals' && state.comboDisplay.purchased,
       managementCategory === 'machines' && state.hotFood.purchased,
+      managementCategory === 'staff'
+        ? [
+            state.hotFood.purchased,
+            state.hotFood.chef.hired,
+            state.hotFood.chef.dish,
+            state.hotFood.chef.target,
+          ]
+        : null,
     ]);
   }
 
@@ -895,7 +910,16 @@ async function openMarket(): Promise<void> {
     const state = engine.state;
     if (target.closest('#buy-hot-food')) {
       if (engine.hotFood.buy()) {
-        managementMessage = 'Hot food counter opened';
+        managementMessage = 'Open kitchen is ready';
+        runtime.persist();
+        hud.update(state);
+        renderManagement();
+      }
+      return;
+    }
+    if (target.closest('#upgrade-hot-food')) {
+      if (engine.hotFood.upgrade()) {
+        managementMessage = 'Kitchen upgraded';
         runtime.persist();
         hud.update(state);
         renderManagement();

@@ -1,4 +1,5 @@
 import { GAME_CONFIG } from '../src/game/data/gameConfig';
+import { KITCHEN_LAYOUT } from '../src/game/data/kitchenLayout';
 import { expect, test } from '@playwright/test';
 import type { CustomerData } from '../src/game/types';
 
@@ -47,12 +48,12 @@ test('rush-hour countdown runs behind Pause, reward and audio settings survive r
   expect(result).toMatchObject({ xp: 75, effects: 0.25, music: 0, rush: { result: 'won' } });
 });
 
-test('grill, stock shelf and compact customer mood indicators render in the expanded store', async ({
+test('open kitchen, chef and compact customer mood indicators render in the expanded store', async ({
   page,
 }) => {
   await page.goto('./?debug=true');
   await page.waitForFunction(() => window.__MARKET__?.ready);
-  const result = await page.evaluate(() => {
+  const result = await page.evaluate((kitchenSpot) => {
     const { engine, world, setPaused } = window.__MARKET__;
     setPaused(true);
     engine.state.money = 10000;
@@ -61,8 +62,9 @@ test('grill, stock shelf and compact customer mood indicators render in the expa
     for (let area = 0; area < 3; area++) engine.purchaseUpgrade('expansion');
     engine.purchaseUpgrade('corn');
     engine.purchaseUpgrade('grillMachine');
-    engine.state.player = { x: 950, y: 610 };
-    engine.state.shelves.grilledCorn = 12;
+    engine.state.player = kitchenSpot;
+    engine.state.hotFood.stock.grilledCorn = 4;
+    engine.state.shelves.corn = 12;
     const empty = Object.fromEntries(Object.keys(engine.state.inventory).map((id) => [id, 0]));
     engine.state.customers = [0, 70000, 110000].map(
       (patienceElapsed, index) =>
@@ -71,7 +73,7 @@ test('grill, stock shelf and compact customer mood indicators render in the expa
           x: 1140,
           y: 285 + index * 34,
           state: 'WAITING_FOR_PRODUCT',
-          targetProduct: 'grilledCorn',
+          targetProduct: 'corn',
           targetQuantity: 2,
           basket: { ...empty },
           color: 0x739ebd,
@@ -87,15 +89,39 @@ test('grill, stock shelf and compact customer mood indicators render in the expa
       moods: [0, 1, 2].map(
         (i) => world.scene.getObjectByName('label:customer:' + i + ':patience')!.visible,
       ),
-      machine: world.scene.getObjectByName('machine-grill')!.visible,
-      shelf: world.scene.getObjectByName('label:shelf:grilledCorn:title')?.userData.worldLabel.text,
+      annex: world.scene.getObjectByName('open-kitchen-annex')?.visible,
+      counter: world.scene.getObjectByName('hot-food-counter')?.visible,
+      separateGrill: !!world.scene.getObjectByName('machine-grill'),
+        separateShelf: !!world.scene.getObjectByName('shelf-grilledCorn')?.visible,
       shadows: world.renderer.shadowMap.enabled,
     };
-  });
+  }, KITCHEN_LAYOUT.playerSpot);
   expect(result.moods).toEqual([false, false, false]);
-  expect(result.machine).toBe(true);
+  expect(result).toMatchObject({
+    annex: true,
+    counter: true,
+    separateGrill: false,
+    separateShelf: false,
+  });
   expect(result.shadows).toBe(false);
-  await page.screenshot({ path: 'test-results/lively-grill.png' });
+  await page.evaluate(() => window.__MARKET__.setPaused(false));
+  await page.locator('#hot-food-action').click();
+  const kitchen = page.locator('#hot-food-dialog');
+  await expect(kitchen.getByRole('heading', { name: 'Open kitchen' })).toBeVisible();
+  await kitchen.locator('#hot-food-hire-chef').click();
+  await expect(kitchen.locator('[data-chef-dish="grilledCorn"]')).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await kitchen.locator('[data-chef-target="4"]').click();
+  await expect(kitchen.locator('#hot-food-chef-status')).toHaveText('Stock target reached');
+  await kitchen.locator('#hot-food-close').click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.__MARKET__.world.scene.getObjectByName('kitchen-chef')?.visible),
+    )
+    .toBe(true);
+  await page.screenshot({ path: 'test-results/lively-kitchen.png' });
 });
 
 for (const viewport of [

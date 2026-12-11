@@ -154,8 +154,8 @@ export function staffPanel(state: GameState): string {
       detail: 'Prioritize loading machines and collecting finished goods.',
     },
   ];
-  const products = PRODUCTS.filter((product) =>
-    state.unlockedProducts.includes(product.id),
+  const products = PRODUCTS.filter(
+    (product) => product.id !== 'grilledCorn' && state.unlockedProducts.includes(product.id),
   ).flatMap((product) => {
     const image = productIcon(product.id);
     if (product.id === 'fish')

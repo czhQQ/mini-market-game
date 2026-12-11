@@ -147,56 +147,54 @@ describe('customer patience and safe returns', () => {
   });
 });
 
-describe('grilled corn and equipment upgrades', () => {
+describe('cannery and equipment upgrades', () => {
   it.each([1, 2, 3, 4])(
     'makes the level %i batch without creating or losing ingredients',
     (level) => {
       const engine = expanded();
       for (let tier = 0; tier < level; tier++)
-        expect(engine.purchaseUpgrade('grillMachine')).toBe(true);
-      expect(engine.state.unlockedProducts).toContain('grilledCorn');
-      expect(engine.state.shelfCapacities.grilledCorn).toBe(12);
-      const basket = { ...emptyItems(), corn: 8 };
-      expect(engine.machines.supply('grill', basket, 8)).toBe(8);
+        expect(engine.purchaseUpgrade('pasteMachine')).toBe(true);
+      expect(engine.state.unlockedProducts).toContain('tomatoPaste');
+      expect(engine.state.shelfCapacities.tomatoPaste).toBe(12);
+      const basket = { ...emptyItems(), tomato: 8 };
+      expect(engine.machines.supply('paste', basket, 8)).toBe(8);
       engine.machines.update(6000);
-      expect(engine.state.machines.grill.output).toBe(level * 2);
-      expect(engine.machines.collect('grill', basket, 8, 8)).toBe(level * 2);
-      expect(basket.grilledCorn + engine.state.machines.grill.input).toBe(8);
-      expect(engine.inventory.stockFrom('grilledCorn', basket, 8)).toBe(level * 2);
+      expect(engine.state.machines.paste.output).toBe(level * 2);
+      expect(engine.machines.collect('paste', basket, 8, 8)).toBe(level * 2);
+      expect(basket.tomatoPaste + engine.state.machines.paste.input).toBe(8);
+      expect(engine.inventory.stockFrom('tomatoPaste', basket, 8)).toBe(level * 2);
     },
   );
-  it('requires the garden and raw corn, then upgrades speed independently of batch capacity', () => {
+  it('requires the production department, then upgrades speed independently of batch capacity', () => {
     const engine = new GameEngine();
     engine.state.money = 100000;
-    expect(engine.purchaseUpgrade('grillMachine')).toBe(false);
+    expect(engine.purchaseUpgrade('pasteMachine')).toBe(false);
     engine.state.xp = xpForLevel(9);
     engine.state.totalServed = 140;
-    for (let i = 0; i < 3; i++) engine.purchaseUpgrade('expansion');
-    expect(engine.purchaseUpgrade('grillMachine')).toBe(false);
-    engine.purchaseUpgrade('corn');
-    expect(engine.purchaseUpgrade('grillMachine')).toBe(true);
-    const grill = MACHINES.find(({ id }) => id === 'grill')!;
-    engine.machines.supply('grill', { ...emptyItems(), corn: 2 }, 2);
+    expect(engine.purchaseUpgrade('expansion')).toBe(true);
+    expect(engine.purchaseUpgrade('pasteMachine')).toBe(true);
+    const cannery = MACHINES.find(({ id }) => id === 'paste')!;
+    engine.machines.supply('paste', { ...emptyItems(), tomato: 2 }, 2);
     engine.machines.update(5200);
-    expect(engine.state.machines.grill.output).toBe(0);
+    expect(engine.state.machines.paste.output).toBe(0);
     expect(engine.purchaseUpgrade('machineSpeed')).toBe(true);
-    expect(machineDuration(engine.state, grill)).toBe(5000);
+    expect(machineDuration(engine.state, cannery)).toBe(5000);
     engine.machines.update(50); // Mid-batch speed purchase cannot create negative time.
-    expect(engine.state.machines.grill.output).toBe(2);
-    expect(engine.state.upgrades.grillMachine).toBe(1);
+    expect(engine.state.machines.paste.output).toBe(2);
+    expect(engine.state.upgrades.pasteMachine).toBe(1);
     engine.state.xp = 0; // Isolate the independent level-5 speed requirement.
     expect(engine.purchaseUpgrade('machineSpeed')).toBe(false); // Next tier is player level 5.
   });
-  it('sells grilled corn through checkout and leaves the payment in its cash pile', () => {
+  it('sells a processed good through checkout and leaves the payment in its cash pile', () => {
     const engine = expanded();
-    engine.purchaseUpgrade('grillMachine');
+    engine.purchaseUpgrade('pasteMachine');
     engine.state.player = { ...GAME_CONFIG.cashierSpot };
     engine.state.customers = [
-      shopper({ targetProduct: 'grilledCorn', basket: { ...emptyItems(), grilledCorn: 2 } }),
+      shopper({ targetProduct: 'tomatoPaste', basket: { ...emptyItems(), tomatoPaste: 2 } }),
     ];
     const wallet = engine.state.money;
     for (let i = 0; i < 80; i++) engine.checkout.update(50);
-    expect(engine.state.cashStacks.store.amount).toBe(2 * productById('grilledCorn')!.sellingPrice);
+    expect(engine.state.cashStacks.store.amount).toBe(2 * productById('tomatoPaste')!.sellingPrice);
     expect(engine.state.money).toBe(wallet);
     expect(engine.state.totalServed).toBe(1);
   });
@@ -213,6 +211,6 @@ describe('grilled corn and equipment upgrades', () => {
     expect(state.soundEnabled).toBe(false);
     expect(state.rush).toEqual(initial.rush);
     expect(state.returnedStock).toEqual(emptyItems());
-    expect(state.machines.grill).toEqual({ input: 0, output: 0, processing: 0, elapsed: 0 });
+    expect(state.machines.paste).toEqual({ input: 0, output: 0, processing: 0, elapsed: 0 });
   });
 });

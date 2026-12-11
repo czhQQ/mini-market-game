@@ -15,7 +15,7 @@ async function openMachines(page: Page) {
       'pasteMachine',
       'coffeeMachine',
       'dairyMachine',
-      'grillMachine',
+      'juicePress',
     ] as const)
       engine.purchaseUpgrade(id);
     document.querySelector<HTMLElement>('#debug-panel')!.style.display = 'none';
@@ -31,7 +31,9 @@ for (const { width, height, locale } of [
   { width: 844, height: 390, locale: 'en' },
   { width: 390, height: 844, locale: 'ckb' },
 ]) {
-  test(`machine controls fit and work at ${width}x${height} in ${locale}`, async ({ page }) => {
+  test(`machine controls fit and work at ${width}x${height} in ${locale}`, async ({
+    page,
+  }, testInfo) => {
     await page.setViewportSize({ width, height });
     await page.addInitScript(
       (language) => localStorage.setItem('kurdmart.language', language),
@@ -49,7 +51,7 @@ for (const { width, height, locale } of [
         ].every((element) => element.scrollWidth <= element.clientWidth + 1),
       ),
     ).toBe(true);
-    for (const machine of ['paste', 'coffee', 'dairy', 'grill']) {
+    for (const machine of ['paste', 'coffee', 'dairy', 'press']) {
       await page.locator(`#machine-${machine}-policy-shelf-first`).check();
       await expect(page.locator(`#machine-${machine}-policy-shelf-first`)).toBeChecked();
       await page.locator(`#machine-${machine}-batch-full`).check();
@@ -75,9 +77,13 @@ for (const { width, height, locale } of [
       expect(box!.height).toBeGreaterThanOrEqual(44);
     }
     await page.locator('#machine-paste-heading').scrollIntoViewIfNeeded();
-    await page.screenshot({ path: `/private/tmp/kurdmart-machines-${locale}-${width}-top.png` });
+    await page.screenshot({
+      path: testInfo.outputPath(`kurdmart-machines-${locale}-${width}-top.png`),
+    });
     await page.locator('#machine-paste-batch-full').scrollIntoViewIfNeeded();
-    await page.screenshot({ path: `/private/tmp/kurdmart-machines-${locale}-${width}-bottom.png` });
+    await page.screenshot({
+      path: testInfo.outputPath(`kurdmart-machines-${locale}-${width}-bottom.png`),
+    });
   });
 }
 

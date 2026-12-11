@@ -8,6 +8,8 @@ import {
   avaAtHandoff,
 } from '../src/game/data/avaOrders';
 import { FISH_BANK, FISH_POND, FISH_TANK } from '../src/game/data/fishery';
+import { HOT_FOOD } from '../src/game/data/hotFood';
+import { KITCHEN_LAYOUT } from '../src/game/data/kitchenLayout';
 import { MACHINES } from '../src/game/data/machines';
 import {
   FARM_PRODUCTS,
@@ -55,6 +57,38 @@ function fullStore() {
 }
 
 describe('compact store layout', () => {
+  it('connects the kitchen through the rear opening and preserves the customer route to checkout', () => {
+    const state = fullStore();
+    const kitchenSide = { x: KITCHEN_LAYOUT.bounds.left + 65, y: KITCHEN_LAYOUT.playerSpot.y };
+    const shopSide = { ...kitchenSide, y: GAME_CONFIG.bounds.top + 40 };
+    expect(canStand(state, KITCHEN_LAYOUT.playerSpot, 'manager')).toBe(false);
+    expect(clearWalk(state, shopSide, kitchenSide, 'manager')).toBe(false);
+
+    state.hotFood.purchased = true;
+    expect(canStand(state, KITCHEN_LAYOUT.chefSpot, 'manager')).toBe(true);
+    expect(canStand(state, KITCHEN_LAYOUT.prepBench, 'manager')).toBe(false);
+    expect(canStand(state, { ...kitchenSide, x: KITCHEN_LAYOUT.bounds.left - 15 }, 'manager')).toBe(
+      false,
+    );
+    expect(
+      canStand(state, { ...kitchenSide, x: KITCHEN_LAYOUT.bounds.right + 15 }, 'manager'),
+    ).toBe(false);
+    expect(clearWalk(state, shopSide, kitchenSide, 'manager')).toBe(true);
+
+    const customerSpot = { x: HOT_FOOD.position.x, y: HOT_FOOD.position.y + 62 };
+    for (const { from, to, access } of [
+      { from: GAME_CONFIG.entrance, to: KITCHEN_LAYOUT.playerSpot, access: 'manager' },
+      { from: customerSpot, to: GAME_CONFIG.queueStart, access: 'public' },
+    ] as const) {
+      expect(canStand(state, to, access)).toBe(true);
+      const route = walkRoute(state, from, to, access);
+      expect(route.at(-1)).toEqual(to);
+      expect(route.every((point, i) => clearWalk(state, route[i - 1] ?? from, point, access))).toBe(
+        true,
+      );
+    }
+  });
+
   it('keeps busy shoppers and helpers outside walls and furniture throughout actual movement', () => {
     const state = fullStore();
     state.career.avaOrders.completed.push('kitchen-prep');

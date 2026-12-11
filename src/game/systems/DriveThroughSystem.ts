@@ -53,7 +53,7 @@ export class DriveThroughSystem {
 
   private spawn(): void {
     if (this.state.driveThroughOrders.length >= GAME_CONFIG.driveThroughMax) return;
-    const choices = this.state.unlockedProducts;
+    const choices = this.state.unlockedProducts.filter((id) => id !== 'grilledCorn');
     if (!choices.length) return;
     const id = this.nextId++;
     const requested = emptyItems();

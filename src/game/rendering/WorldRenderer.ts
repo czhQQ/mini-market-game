@@ -22,13 +22,19 @@ import type { BufferGeometry, Material, Texture } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GAME_CONFIG } from '../data/gameConfig';
 import { HOT_FOOD } from '../data/hotFood';
+import { KITCHEN_LAYOUT } from '../data/kitchenLayout';
 import { AVA_DISPLAY, AVA_HANDOFF, avaHandoffUnlocked, avaOrderReady } from '../data/avaOrders';
 import { REGULARS, SHOP_STYLES } from '../data/career';
 import { availableCartCount, hasReturnedCart } from '../data/carts';
 import { clampCameraZoom, marketPixelRatio } from '../data/cameraConfig';
 import { PRODUCTS } from '../data/products';
 import { cartCapacity, checkoutDuration } from '../data/upgrades';
-import { STORE_WALLS } from '../data/worldLayout';
+import {
+  KITCHEN_REAR_OPENING,
+  KITCHEN_WALLS,
+  STORE_WALLS_WITH_OPENING,
+  type Rect,
+} from '../data/worldLayout';
 import { queuePosition } from '../systems/CustomerSystem';
 import { remainingCustomerNeed } from '../systems/CustomerSystem';
 import { customerEmoji } from '../systems/CustomerReactions';
@@ -50,7 +56,12 @@ import { CashSecurityDisplays } from './world/CashSecurityDisplays';
 import { createShopThemeDecor } from './world/ShopThemeDecor';
 import { createAvaDisplay, createAvaHandoff } from './world/AvaFurniture';
 import { createComboDisplay } from './world/ComboDisplay';
-import { createHotFoodCounter, createHotFoodDish } from './world/HotFoodCounter';
+import {
+  createHotFoodCounter,
+  createHotFoodDish,
+  createKitchenChef,
+  createKitchenWorkbench,
+} from './world/HotFoodCounter';
 import { cartRackCenter, cartRackLayout, cartRackOffset } from './world/CartParking';
 import { BREAKFAST_COMBO, breakfastComboStock } from '../data/comboDisplay';
 import { SHOP_THEME_PALETTES } from './shopThemes';
@@ -203,13 +214,20 @@ export class WorldRenderer {
   private storeDoorOpen = 0;
   private lowPower = false;
   private brand?: WorldLabel;
+  private readonly brandFrame = new Group();
   private readonly entranceSign: WorldLabel;
   private readonly classicAwning: Mesh;
   private readonly shopThemes: Group[];
   private readonly avaHandoff: ReturnType<typeof createAvaHandoff>;
   private readonly avaDisplay: Group;
   private readonly comboDisplay: ReturnType<typeof createComboDisplay>;
-  private hotFood?: ReturnType<typeof createHotFoodCounter>;
+  private readonly closedRear: Group;
+  private kitchen?: {
+    group: Group;
+    counter: ReturnType<typeof createHotFoodCounter>;
+    bench: ReturnType<typeof createKitchenWorkbench>;
+    chef: CharacterModel;
+  };
   private shopStyle: ShopStyle = 'classic';
   private readonly shopMaterials = {
     floor: material(C.tile).clone(),
@@ -240,6 +258,7 @@ export class WorldRenderer {
     this.drawMarket();
     this.trashProgress = this.drawTrashBin();
     this.batchStaticWorld();
+    this.closedRear = this.drawClosedRear();
     const storeEntrance = this.drawStoreEntrance();
     this.storeDoorLeft = storeEntrance.left;
     this.storeDoorRight = storeEntrance.right;
@@ -435,15 +454,7 @@ export class WorldRenderer {
     this.avaDisplay.visible = state.career.avaOrders.displayPurchased;
     this.comboDisplay.group.visible = state.comboDisplay.purchased;
     if (this.comboDisplay.group.visible) this.comboDisplay.update(breakfastComboStock(state));
-    if (state.hotFood.purchased && !this.hotFood) {
-      this.hotFood = createHotFoodCounter();
-      this.hotFood.group.position.copy(toWorld(HOT_FOOD.position));
-      this.scene.add(this.hotFood.group);
-    }
-    if (this.hotFood) {
-      this.hotFood.group.visible = state.hotFood.purchased;
-      if (this.hotFood.group.visible) this.hotFood.update(state);
-    }
+    this.updateKitchen(state, timeMs);
     if (this.avaHandoff.group.visible)
       this.avaHandoff.title.setText(
         'Ava delivery table',
@@ -884,7 +895,6 @@ export class WorldRenderer {
       [-60, 1300, 1],
       [2300, 1900, 1.2],
       [300, 50, 1],
-      [1100, 20, 1.2],
     ]) {
       const tree = createTree();
       tree.position.copy(toWorld({ x, y }));
@@ -969,34 +979,14 @@ export class WorldRenderer {
       block(this.scene, p.x, 0.062, p.z, 19.8, 0.009, 0.01, C.grout, false).material =
         this.shopMaterials.grout;
     }
-    for (const wall of STORE_WALLS) {
-      const p = toWorld({ x: (wall.left + wall.right) / 2, y: (wall.top + wall.bottom) / 2 });
-      const back = wall.top === 120;
-      const height = back ? 0.95 : wall.top === 1090 ? 0.19 : 0.38;
-      block(
+    for (const wall of STORE_WALLS_WITH_OPENING)
+      this.drawStoreWall(
         this.scene,
-        p.x,
-        height / 2,
-        p.z,
-        (wall.right - wall.left) / 100,
-        height,
-        (wall.bottom - wall.top) / 100,
-        C.cream,
+        wall,
+        wall.top === 120 ? 0.95 : wall.top === 1090 ? 0.19 : 0.38,
       );
-      block(
-        this.scene,
-        p.x,
-        height,
-        p.z,
-        (wall.right - wall.left) / 100,
-        0.045,
-        (wall.bottom - wall.top) / 100,
-        C.green,
-      ).material = this.shopMaterials.trim;
-    }
-    const sign = new Group();
+    const sign = this.brandFrame;
     sign.position.copy(toWorld({ x: 1100, y: 137 }, 1.15));
-    this.scene.add(sign);
     block(sign, 0, 0, 0, 3.4, 0.45, 0.09, C.green).material = this.shopMaterials.trim;
     const brand = label(sign, 'MINI MARKET', 3.05, 0.34, {
       id: 'store:brand',
@@ -1014,6 +1004,72 @@ export class WorldRenderer {
     service.position.copy(toWorld(GAME_CONFIG.serviceDoor));
     this.scene.add(service);
     block(service, 0, 0.035, 0, 0.7, 0.025, 1.05, 0xb6d7b8);
+  }
+
+  private drawStoreWall(root: Group | Scene, wall: Rect, height: number): void {
+    const p = toWorld({ x: (wall.left + wall.right) / 2, y: (wall.top + wall.bottom) / 2 });
+    const width = (wall.right - wall.left) / 100;
+    const depth = (wall.bottom - wall.top) / 100;
+    block(root, p.x, height / 2, p.z, width, height, depth, C.cream);
+    block(root, p.x, height, p.z, width, 0.045, depth, C.green).material = this.shopMaterials.trim;
+  }
+
+  private drawClosedRear(): Group {
+    const group = new Group();
+    this.drawStoreWall(group, KITCHEN_REAR_OPENING, 0.95);
+    const tree = createTree();
+    tree.position.copy(toWorld({ x: 1100, y: 20 }));
+    tree.scale.setScalar(1.2);
+    group.add(tree);
+    this.batchStaticWorld(group);
+    this.scene.add(group, this.brandFrame);
+    return group;
+  }
+
+  private drawKitchen(): NonNullable<WorldRenderer['kitchen']> {
+    const group = new Group();
+    group.name = 'open-kitchen-annex';
+    const shell = new Group();
+    const { left, right, top, bottom } = KITCHEN_LAYOUT.bounds;
+    const doorway = toWorld({ x: (left + right) / 2, y: (top + bottom + 10) / 2 });
+    const depth = (bottom + 10 - top) / 100;
+    block(shell, doorway.x, -0.015, doorway.z, (right - left) / 100, 0.12, depth, C.cream);
+    block(shell, doorway.x, 0.05, doorway.z, (right - left - 6) / 100, 0.015, depth, 0xe9d8be);
+    for (let x = left + 24; x < right - 10; x += 45) {
+      const p = toWorld({ x, y: (top + bottom + 10) / 2 });
+      block(shell, p.x, 0.061, p.z, 0.012, 0.009, depth, 0xccb897, false);
+    }
+    for (let y = top + 20; y < bottom; y += 45) {
+      const p = toWorld({ x: (left + right) / 2, y });
+      block(shell, p.x, 0.061, p.z, (right - left - 6) / 100, 0.009, 0.012, 0xccb897, false);
+    }
+    for (const [index, wall] of KITCHEN_WALLS.entries())
+      this.drawStoreWall(shell, wall, index === 0 ? 0.95 : 0.43);
+    this.batchStaticWorld(shell);
+    const counter = createHotFoodCounter();
+    counter.group.position.copy(toWorld(HOT_FOOD.position));
+    const bench = createKitchenWorkbench();
+    bench.group.position.copy(toWorld(KITCHEN_LAYOUT.prepBench));
+    const chef = createKitchenChef();
+    chef.group.position.copy(toWorld(KITCHEN_LAYOUT.chefSpot));
+    group.add(shell, counter.group, bench.group, chef.group);
+    this.scene.add(group);
+    return { group, counter, bench, chef };
+  }
+
+  private updateKitchen(state: GameState, time: number): void {
+    const open = state.hotFood.purchased;
+    this.closedRear.visible = !open;
+    this.brandFrame.position.z = toWorld({ x: 1100, y: open ? -129 : 137 }).z;
+    if (open) this.kitchen ??= this.drawKitchen();
+    const kitchen = this.kitchen;
+    if (!kitchen) return;
+    kitchen.group.visible = open;
+    if (!open) return;
+    kitchen.counter.update(state);
+    kitchen.bench.update(state, time);
+    kitchen.chef.group.visible = state.hotFood.chef.hired;
+    if (kitchen.chef.group.visible) kitchen.chef.animate(time, false);
   }
 
   private drawTrashBin(): Mesh {

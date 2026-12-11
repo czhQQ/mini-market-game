@@ -16,6 +16,7 @@ const count = (v: unknown, fallback = 0, max = Number.MAX_SAFE_INTEGER): number 
     ? Math.max(0, Math.min(max, Math.floor(v)))
     : fallback;
 export function workerPriority(value: unknown, state: GameState): WorkerPriority {
+  if (value === 'grilledCorn') return state.unlockedProducts.includes('corn') ? 'corn' : 'balanced';
   if (value === 'fish-fry') return state.unlockedProducts.includes('fish') ? value : 'balanced';
   return value === 'shelves' ||
     value === 'machines' ||

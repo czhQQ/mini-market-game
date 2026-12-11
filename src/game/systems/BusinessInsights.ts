@@ -2,6 +2,7 @@ import { OFFICE } from '../data/office';
 import { availableCartCount } from '../data/carts';
 import { farmStandSpot, machineStandSpot, shelfStandSpot } from '../data/standSpots';
 import { GAME_CONFIG } from '../data/gameConfig';
+import { HOT_FOOD } from '../data/hotFood';
 import { MACHINES } from '../data/machines';
 import { PRODUCTS, plotCount, plotPosition, productById } from '../data/products';
 import { UPGRADES, upgradeAvailable } from '../data/upgrades';
@@ -79,6 +80,10 @@ export function stockGuidance(
 ): { position: Vec2; label: string } | null {
   const product = productById(id);
   if (!product || !state.unlockedProducts.includes(id) || id === 'fish') return null;
+  if (id === 'grilledCorn')
+    return state.hotFood.purchased
+      ? { position: HOT_FOOD.playerSpot, label: 'Open kitchen' }
+      : null;
 
   const shelf = { position: shelfStandSpot(product), label: 'Stock shelf' };
   if (state.inventory[id] || state.shelves[id] === state.shelfCapacities[id]) return shelf;

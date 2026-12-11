@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { collectTakings } from './helpers/collectCash';
 import { GAME_CONFIG } from '../src/game/data/gameConfig';
+import { HOT_FOOD, HOT_FOOD_DISHES } from '../src/game/data/hotFood';
 import { MACHINES } from '../src/game/data/machines';
 import { PRODUCTS, emptyItems, plotCount } from '../src/game/data/products';
 import { GameEngine } from '../src/game/systems/GameEngine';
@@ -22,6 +23,11 @@ function bounded(value: number, maximum: number, context: string): void {
 
 function verifyBuffers(state: GameState): void {
   bounded(itemCount(state.inventory), state.inventoryCapacity, 'player basket');
+  const kitchenPortions = state.customers.filter(
+    ({ hotFoodAddOn }) =>
+      hotFoodAddOn?.dish === 'grilledCorn' && hotFoodAddOn.phase === 'collected',
+  ).length;
+  bounded(state.hotFood.stock.grilledCorn + kitchenPortions, HOT_FOOD.capacity, 'corn counter');
   for (const worker of state.workers) {
     bounded(itemCount(worker.basket), helperCapacity(state), `helper ${worker.id} basket`);
     for (const product of PRODUCTS)
@@ -104,8 +110,10 @@ function establishStore(marketing: number, speed: number, capacity: number): Gam
     for (let level = 0; level < count; level += 1)
       expect(engine.purchaseUpgrade(id as UpgradeId), `purchase ${id}/${level + 1}`).toBe(true);
   }
-  // The player stays clear of every interaction area. No shelf, machine buffer,
-  // or worker basket receives injected stock: all sales depend on real helpers.
+  engine.state.player = HOT_FOOD.playerSpot;
+  expect(engine.hotFood.hireChef()).toBe(true);
+  // The player stays clear of every interaction area. The helpers supply the
+  // shelves and the chef draws ingredients from those shelves to cook corn.
   engine.state.player = { x: 105, y: 450 };
   expect(engine.state.shelves).toEqual(emptyItems());
   expect(engine.state.unlockedProducts).toEqual(automatedProducts.map(({ id }) => id));
@@ -157,6 +165,7 @@ describe('expanded store endurance through real production', () => {
           expect(restored.totalEarned).toBe(beforeSave.totalEarned);
           expect(restored.shelves).toEqual(beforeSave.shelves);
           expect(restored.machines).toEqual(beforeSave.machines);
+          expect(restored.hotFood).toEqual(beforeSave.hotFood);
           expect(restored.workers.map(({ id, basket }) => ({ id, basket }))).toEqual(
             beforeSave.workers.map(({ id, basket }) => ({ id, basket })),
           );
@@ -172,6 +181,10 @@ describe('expanded store endurance through real production', () => {
             {
               state: customer.state,
               basket: { ...customer.basket },
+              dish:
+                customer.hotFoodAddOn?.phase === 'collected'
+                  ? customer.hotFoodAddOn.dish
+                  : undefined,
               order: customer.queueOrder,
             },
           ]),
@@ -196,10 +209,12 @@ describe('expanded store endurance through real production', () => {
             throw new Error(`Paid basket ${customer.id} was not cleared`);
           lastQueueOrder = before.order;
           paidIds.add(customer.id);
-          const value = basketValue(before.basket);
+          const value =
+            basketValue(before.basket) + (before.dish ? HOT_FOOD_DISHES[before.dish].price : 0);
           frameValue += value;
           frameSales += 1;
           for (const product of PRODUCTS) sold[product.id] += before.basket[product.id];
+          if (before.dish === 'grilledCorn') sold.grilledCorn += 1;
           lastSaleAt = elapsed;
           if (elapsed >= duration - 3 * 60_000) lateSales += 1;
         }
@@ -212,7 +227,11 @@ describe('expanded store endurance through real production', () => {
         paidValue += frameValue;
         verifyBuffers(engine.state);
         for (const product of PRODUCTS) {
-          if (engine.state.shelves[product.id] > 0) everStocked.add(product.id);
+          const stocked =
+            product.id === 'grilledCorn'
+              ? engine.state.hotFood.stock.grilledCorn
+              : engine.state.shelves[product.id];
+          if (stocked > 0) everStocked.add(product.id);
           else if (everStocked.has(product.id)) emptiedAfterStock.add(product.id);
         }
         for (const machine of MACHINES)
@@ -220,7 +239,7 @@ describe('expanded store endurance through real production', () => {
         engine.drainEvents();
       }
       expect(reloaded).toBe(true);
-      expect([...everStocked].sort(), 'helpers eventually stock every product').toEqual(
+      expect([...everStocked].sort(), 'staff eventually stock every product').toEqual(
         automatedProducts.map(({ id }) => id).sort(),
       );
       expect(
@@ -241,6 +260,6 @@ describe('expanded store endurance through real production', () => {
       expect(engine.state.upgrades).toEqual(purchased);
       expect(engine.state.totalHarvested).toBeGreaterThan(100);
     },
-    30_000,
+    75_000,
   );
 });

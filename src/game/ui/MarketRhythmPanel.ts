@@ -1,5 +1,6 @@
 import { html, t } from '../../i18n';
 import { MACHINES } from '../data/machines';
+import { HOT_FOOD } from '../data/hotFood';
 import { MARKET_RHYTHM, marketRhythmUnlocked, marketRhythmView } from '../data/marketRhythm';
 import { productById } from '../data/products';
 import type { GameState, MarketRhythmReport, ProductId } from '../types';
@@ -168,11 +169,15 @@ export function refreshMarketRhythmPanel(root: HTMLElement, state: GameState): v
   body.querySelectorAll<HTMLElement>('[data-market-stock]').forEach((row) => {
     const id = row.dataset.marketStock as ProductId;
     const machine = MACHINES.find((entry) => entry.output === id);
-    const ready = machine ? state.machines[machine.id].output : state.farms[id].ready;
-    setText(
-      row.querySelector<HTMLElement>('[data-market-shelf]')!,
-      `${state.shelves[id]}/${state.shelfCapacities[id]}`,
-    );
+    const kitchenDish = id === 'grilledCorn';
+    const ready = kitchenDish
+      ? state.hotFood.ready.grilledCorn + state.hotFood.reserveCorn
+      : machine
+        ? state.machines[machine.id].output
+        : state.farms[id].ready;
+    const shelf = kitchenDish ? state.hotFood.stock.grilledCorn : state.shelves[id];
+    const capacity = kitchenDish ? HOT_FOOD.capacity : state.shelfCapacities[id];
+    setText(row.querySelector<HTMLElement>('[data-market-shelf]')!, `${shelf}/${capacity}`);
     setText(row.querySelector<HTMLElement>('[data-market-source]')!, String(ready));
   });
 }

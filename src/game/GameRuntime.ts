@@ -5,8 +5,8 @@ import { GAME_CONFIG } from './data/gameConfig';
 import { AVA_HANDOFF_SPOT, avaAtHandoff, avaHandoffUnlocked } from './data/avaOrders';
 import { FISH_BANK, FISH_TANK, atFishBank, fisheryUnlocked } from './data/fishery';
 import { HOT_FOOD, atHotFoodCounter } from './data/hotFood';
-import { productById } from './data/products';
-import { shelfStandSpot } from './data/standSpots';
+import { plotCount, productById } from './data/products';
+import { farmStandSpot, shelfStandSpot } from './data/standSpots';
 import type { GameState, ProductId, Vec2 } from './types';
 import type { AudioManager } from './managers/AudioManager';
 import { WorldRenderer } from './rendering/WorldRenderer';
@@ -330,12 +330,21 @@ export class GameRuntime {
       } else if (marked.target === 'hot-food' && state.hotFood.purchased) {
         const product = marked.product && productById(marked.product);
         if (product) {
-          const stand = shelfStandSpot(product);
-          if (Math.hypot(player.x - stand.x, player.y - stand.y) > 35) destination = stand;
-          label = product.name;
+          const stand =
+            product.id === 'corn'
+              ? Array.from({ length: plotCount(state, 'corn') }, (_, index) =>
+                  farmStandSpot('corn', index),
+                ).sort(
+                  (a, b) =>
+                    Math.hypot(player.x - a.x, player.y - a.y) -
+                    Math.hypot(player.x - b.x, player.y - b.y),
+                )[0]
+              : shelfStandSpot(product);
+          if (stand && Math.hypot(player.x - stand.x, player.y - stand.y) > 35) destination = stand;
+          label = product.id === 'corn' ? 'Corn farm' : product.name;
         } else if (!atHotFoodCounter(state)) {
           destination = HOT_FOOD.playerSpot;
-          label = 'Hot food counter';
+          label = 'Open kitchen';
         }
       }
       if (destination) {

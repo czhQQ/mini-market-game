@@ -22,12 +22,12 @@ describe('forecasted demand', () => {
     const engine = market();
     const { state } = engine;
     state.shelves.tomatoPaste = 12;
-    state.shelves.grilledCorn = 12;
+    state.hotFood.stock.grilledCorn = 8;
     state.marketRhythm.elapsedMs = MARKET_RHYTHM.prepareMs;
     engine.customers.update(4000);
     expect(state.customers[0]).toMatchObject({
       id: 217,
-      targetProduct: 'grilledCorn',
+      targetProduct: 'tomatoPaste',
       targetQuantity: 2,
       basketCapacity: 7,
     });

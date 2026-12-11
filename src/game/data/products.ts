@@ -321,6 +321,7 @@ PRODUCTS.push(
 );
 export const FARM_PRODUCTS = PRODUCTS.filter((product) => product.kind === 'farm');
 export const shelfBuilt = (state: GameState, product: ProductDefinition): boolean =>
+  product.id !== 'grilledCorn' &&
   state.upgrades.expansion >= product.area &&
   (!product.buildOnPurchase || state.unlockedProducts.includes(product.id));
 export const productById = (id: string): ProductDefinition | undefined =>

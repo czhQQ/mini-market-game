@@ -226,12 +226,12 @@ export class Hud {
     if (byCounter || ingredient) {
       const label = ingredient
         ? `${t('Take for hot food')} · ${t(productById(ingredient.product)!.name)} ×${ingredient.quantity}`
-        : t('Hot food counter');
-      const { toastRemainingMs, toastReady } = state.hotFood;
+        : t('Open kitchen');
+      const { manualJob, ready } = state.hotFood;
       const status = byCounter
-        ? toastRemainingMs > 0
-          ? t(`${Math.ceil(toastRemainingMs / 1000)}s`)
-          : toastReady > 0
+        ? manualJob
+          ? t(`${Math.ceil(manualJob.remainingMs / 1000)}s`)
+          : ready.grilledCorn > 0 || ready.tomatoCheeseToast > 0
             ? t('Ready to plate')
             : ''
         : '';
@@ -390,12 +390,15 @@ export class Hud {
     const count = Object.values(state.inventory).reduce((a, b) => a + b, 0);
     this.basketCount.textContent = t(`${count} / ${state.inventoryCapacity}`);
     this.basketCount.classList.toggle('full', count === state.inventoryCapacity);
-    const sortedProducts = [...PRODUCTS].sort(
-      (a, b) =>
-        Number(state.inventory[b.id] > 0) - Number(state.inventory[a.id] > 0) ||
-        Number(state.unlockedProducts.includes(b.id)) -
-          Number(state.unlockedProducts.includes(a.id)),
-    );
+    const basketProducts = PRODUCTS.filter((product) => product.id !== 'grilledCorn');
+    const sortedProducts = basketProducts
+      .slice()
+      .sort(
+        (a, b) =>
+          Number(state.inventory[b.id] > 0) - Number(state.inventory[a.id] > 0) ||
+          Number(state.unlockedProducts.includes(b.id)) -
+            Number(state.unlockedProducts.includes(a.id)),
+      );
     const visibleProducts = sortedProducts.slice(0, 3);
     this.inventory.innerHTML = html(
       visibleProducts
@@ -409,7 +412,7 @@ export class Hud {
           : ''),
     );
     this.inventoryDetail.innerHTML = html(
-      `<strong>Everything in your basket</strong>${PRODUCTS.map((product) => `<div class="inventory-detail-row ${state.unlockedProducts.includes(product.id) ? '' : 'locked'}">${productIcon(product.id)}<span>${product.plural}${state.unlockedProducts.includes(product.id) ? '' : '<small>Not unlocked yet</small>'}</span><b>${state.inventory[product.id]}</b></div>`).join('')}`,
+      `<strong>Everything in your basket</strong>${basketProducts.map((product) => `<div class="inventory-detail-row ${state.unlockedProducts.includes(product.id) ? '' : 'locked'}">${productIcon(product.id)}<span>${product.plural}${state.unlockedProducts.includes(product.id) ? '' : '<small>Not unlocked yet</small>'}</span><b>${state.inventory[product.id]}</b></div>`).join('')}`,
     );
     const hints = [
       ['Your first harvest', 'Head to the tomato patch.'],

@@ -92,11 +92,18 @@ test('management buys available level-30 upgrades with real costs and preserves 
       (tier) => (upgrade.playerLevels?.[tier] ?? 1) <= 30,
     ).length;
     for (let level = 0; level < available; level++) {
-      await page.locator(`#buy-${id}`).click();
+      const button =
+        id === 'grillMachine'
+          ? level === 0
+            ? '#buy-hot-food'
+            : '#upgrade-hot-food'
+          : `#buy-${id}`;
+      await page.locator(button).click();
       expectedMoney -= upgradeCost({ upgrades: { [id]: level } } as GameState, upgrade.id);
       expect(await page.evaluate(() => window.__MARKET__.engine.state.money)).toBe(expectedMoney);
     }
-    await expect(page.locator(`#buy-${id}`)).toBeDisabled();
+    if (id === 'grillMachine') await expect(page.locator('#upgrade-hot-food')).toHaveCount(0);
+    else await expect(page.locator(`#buy-${id}`)).toBeDisabled();
   }
   expect(await page.evaluate(() => window.__MARKET__.engine.state.elapsed)).toBeGreaterThan(
     openedAt,

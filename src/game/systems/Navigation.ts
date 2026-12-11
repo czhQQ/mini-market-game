@@ -2,6 +2,7 @@ import { VAULT_DOOR, VAULT_RESTRICTED, type VaultAccess } from '../data/office';
 import { avaHandoffUnlocked } from '../data/avaOrders';
 import { GAME_CONFIG } from '../data/gameConfig';
 import { fisheryUnlocked } from '../data/fishery';
+import { northernWalkBound } from '../data/kitchenLayout';
 import { MACHINES } from '../data/machines';
 import { crossesRect, worldSolids } from '../data/worldLayout';
 import type { Rect } from '../data/worldLayout';
@@ -34,6 +35,7 @@ function graph(state: GameState, access: VaultAccess) {
   const previous = cached.get(authorized);
   if (previous) return previous;
   const solids = [...worldSolids(state), ...(authorized ? [] : [VAULT_RESTRICTED])];
+  const top = northernWalkBound(state);
   const nodes = solids
     .flatMap((r) => [
       { x: r.left - 10, y: r.top - 10 },
@@ -45,7 +47,7 @@ function graph(state: GameState, access: VaultAccess) {
       (p) =>
         p.x >= GAME_CONFIG.bounds.left &&
         p.x <= GAME_CONFIG.bounds.right &&
-        p.y >= GAME_CONFIG.bounds.top &&
+        p.y >= top &&
         p.y <= GAME_CONFIG.bounds.bottom &&
         !solids.some((r) => crossesRect(p, p, r)),
     );
@@ -65,7 +67,7 @@ export function canStand(state: GameState, p: Vec2, access: VaultAccess = 'publi
   return (
     p.x >= b.left &&
     p.x <= b.right &&
-    p.y >= b.top &&
+    p.y >= northernWalkBound(state) &&
     p.y <= b.bottom &&
     !graph(state, access).solids.some((r) => crossesRect(p, p, r))
   );

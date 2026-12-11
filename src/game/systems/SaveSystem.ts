@@ -4,7 +4,17 @@ import { DEFAULT_BINDINGS, WALK_SPEED, clampWalkSpeed, validateBindings } from '
 import { GAME_CONFIG } from '../data/gameConfig';
 import { EXTRA_CHECKOUTS, extraCheckoutFor } from '../data/checkouts';
 import { comboDisplayUnlocked } from '../data/comboDisplay';
-import { HOT_FOOD, HOT_FOOD_INGREDIENTS, HOT_FOOD_TOAST_INGREDIENTS, createHotFood, hotFoodBasketCount, hotFoodUnlocked } from '../data/hotFood';
+import {
+  HOT_FOOD,
+  HOT_FOOD_DISHES,
+  HOT_FOOD_MENU,
+  HOT_FOOD_INGREDIENTS,
+  createHotFood,
+  hotFoodBasketCount,
+  hotFoodDishUnlocked,
+  hotFoodUnlocked,
+} from '../data/hotFood';
+import { KITCHEN_LAYOUT } from '../data/kitchenLayout';
 import { FISH_BATCH_SIZE, FISH_GROW_MS, fisheryUnlocked } from '../data/fishery';
 import { createRevenuePeriods, readRevenuePeriods } from '../data/revenuePeriods';
 import { createMarketRhythm, readMarketRhythm } from '../data/marketRhythm';
@@ -20,6 +30,7 @@ import type {
   DriveThroughState,
   GameState,
   ItemCounts,
+  KitchenJob,
   SaveRepository,
   Vec2,
   UpgradeId,
@@ -150,28 +161,110 @@ const number = (value: unknown, fallback = 0, max = Number.MAX_SAFE_INTEGER): nu
 const integer = (value: unknown, fallback = 0, max = Number.MAX_SAFE_INTEGER): number =>
   Math.floor(number(value, fallback, max));
 
-function restoreHotFood(raw: unknown, state: GameState): void {
-  const saved = object(raw);
-  if (saved.purchased !== true || !hotFoodUnlocked(state)) return;
+function restoreHotFood(raw: Record<string, unknown>, state: GameState): void {
+  const saved = object(raw.hotFood);
+  if ((!state.upgrades.grillMachine && saved.purchased !== true) || !hotFoodUnlocked(state)) return;
   const hotFood = state.hotFood;
+  const legacy = !saved.ready;
   hotFood.purchased = true;
-  for (const dish of ['grilledCorn', 'tomatoCheeseToast'] as const) {
+  state.upgrades.grillMachine ||= 1;
+  for (const dish of HOT_FOOD_MENU) {
     hotFood.stock[dish] = integer(object(saved.stock)[dish], 0, HOT_FOOD.capacity);
     hotFood.sold[dish] = integer(object(saved.sold)[dish], 0, state.totalServed);
+    hotFood.ready[dish] = integer(object(saved.ready)[dish]);
   }
   hotFood.revenue = integer(saved.revenue, 0, state.totalEarned);
-  hotFood.toastRemainingMs = number(saved.toastRemainingMs, 0, HOT_FOOD.toastCookMs);
-  hotFood.toastReady = hotFood.toastRemainingMs ? 0 : integer(saved.toastReady, 0, HOT_FOOD.batchSize);
-  if (!hotFood.toastRemainingMs && !hotFood.toastReady) {
-    for (const product of HOT_FOOD_TOAST_INGREDIENTS)
-      hotFood.staged[product] = integer(object(saved.staged)[product], 0, HOT_FOOD.batchSize);
-  }
+  hotFood.pantryCorn = integer(saved.pantryCorn);
+  hotFood.reserveCorn = integer(saved.reserveCorn);
   for (const product of HOT_FOOD_INGREDIENTS) {
-    const room = Math.min(HOT_FOOD.batchSize - hotFood.staged[product], hotFoodBasketCount(state, product));
+    hotFood.staged[product] = integer(object(saved.staged)[product], 0, HOT_FOOD.batchSize);
+    const room = Math.min(
+      HOT_FOOD.batchSize - hotFood.staged[product],
+      hotFoodBasketCount(state, product),
+    );
     hotFood.carried[product] = integer(object(saved.carried)[product], 0, room);
   }
+
+  const readJob = (value: unknown, maxQuantity: number, canHold: boolean): KitchenJob | null => {
+    const job = object(value);
+    const dish = HOT_FOOD_MENU.find((id) => id === job.dish);
+    if (!dish || !hotFoodDishUnlocked(state, dish)) return null;
+    const quantity = integer(job.quantity, 0, maxQuantity);
+    const remainingMs = number(job.remainingMs, 0, HOT_FOOD_DISHES[dish].cookMs);
+    return quantity && (remainingMs || canHold) ? { dish, quantity, remainingMs } : null;
+  };
+  const chef = object(saved.chef);
+  const selected = HOT_FOOD_MENU.find(
+    (dish) => dish === chef.dish && hotFoodDishUnlocked(state, dish),
+  );
+  hotFood.chef.hired = chef.hired === true;
+  hotFood.chef.dish = selected ?? 'grilledCorn';
+  hotFood.chef.target = chef.target === 4 ? 4 : 2;
+  hotFood.chef.job = hotFood.chef.hired ? readJob(chef.job, 2, true) : null;
+  hotFood.manualJob = readJob(saved.manualJob, HOT_FOOD.batchSize, false);
+
+  const oldGrill = object(object(raw.machines).grill);
+  if (legacy) {
+    const toastMs = number(saved.toastRemainingMs, 0, HOT_FOOD_DISHES.tomatoCheeseToast.cookMs);
+    hotFood.manualJob = toastMs
+      ? { dish: 'tomatoCheeseToast', quantity: HOT_FOOD.batchSize, remainingMs: toastMs }
+      : null;
+    hotFood.ready.tomatoCheeseToast = toastMs
+      ? 0
+      : integer(saved.toastReady, 0, HOT_FOOD.batchSize);
+    // Both the input bin and the in-process grill batch are still owed as raw ingredients.
+    hotFood.pantryCorn += integer(oldGrill.input, 0, 24) + integer(oldGrill.processing, 0, 8);
+    hotFood.reserveCorn += integer(oldGrill.output, 0, 24);
+    state.career.sold.grilledCorn += hotFood.sold.grilledCorn;
+  }
+  for (const items of [
+    state.shelves,
+    state.inventory,
+    state.returnedStock,
+    state.driveRunner.basket,
+    ...state.workers.map(({ basket }) => basket),
+  ]) {
+    hotFood.reserveCorn += items.grilledCorn;
+    items.grilledCorn = 0;
+  }
+  for (const worker of state.workers) {
+    if (worker.product === 'grilledCorn') {
+      worker.product = null;
+      worker.task = 'idle';
+      worker.path = [];
+    }
+  }
+  for (const customer of state.customers) {
+    if (
+      customer.targetProduct !== 'grilledCorn' ||
+      !['ENTERING', 'MOVING_TO_SHELF', 'WAITING_FOR_PRODUCT'].includes(customer.state)
+    )
+      continue;
+    customer.targetProduct = 'corn';
+    if (customer.state !== 'ENTERING') customer.path = [];
+  }
+  for (const order of state.driveThroughOrders) {
+    const remainingCorn = order.requested.grilledCorn - order.delivered.grilledCorn;
+    order.requested.grilledCorn -= remainingCorn;
+    order.requested.corn += remainingCorn;
+  }
+  const heldByCustomers = state.customers.filter(
+    ({ hotFoodAddOn }) =>
+      hotFoodAddOn?.dish === 'grilledCorn' && hotFoodAddOn.phase === 'collected',
+  ).length;
+  const moved = Math.min(
+    hotFood.reserveCorn,
+    Math.max(0, HOT_FOOD.capacity - hotFood.stock.grilledCorn - heldByCustomers),
+  );
+  hotFood.stock.grilledCorn += moved;
+  hotFood.reserveCorn -= moved;
 }
-const point = (value: unknown, fallback: Vec2, outside = false): Vec2 => {
+const point = (
+  value: unknown,
+  fallback: Vec2,
+  outside = false,
+  top: number = GAME_CONFIG.bounds.top,
+): Vec2 => {
   const source = object(value);
   const bounds = GAME_CONFIG.bounds;
   const coordinate = (entry: unknown, original: number, minimum: number, maximum: number) =>
@@ -188,7 +281,7 @@ const point = (value: unknown, fallback: Vec2, outside = false): Vec2 => {
     y: coordinate(
       source.y,
       fallback.y,
-      outside ? -500 : bounds.top,
+      outside ? -500 : top,
       outside ? GAME_CONFIG.height + 800 : bounds.bottom,
     ),
   };
@@ -234,7 +327,11 @@ export function validateSave(value: unknown): GameState | null {
   state.accountantElapsed = number(raw.accountantElapsed, 0, GAME_CONFIG.accountantInterval - 1);
   state.tutorialStep = integer(raw.tutorialStep, 0, 6);
   state.elapsed = number(raw.elapsed);
-  state.player = point(raw.player, state.player);
+  const kitchenTop =
+    state.upgrades.grillMachine > 0 || object(raw.hotFood).purchased === true
+      ? KITCHEN_LAYOUT.walkTop
+      : GAME_CONFIG.bounds.top;
+  state.player = point(raw.player, state.player, false, kitchenTop);
   state.soundEnabled = typeof raw.soundEnabled === 'boolean' ? raw.soundEnabled : true;
   state.effectsVolume = number(raw.effectsVolume, 0.7, 1);
   state.musicVolume = number(raw.musicVolume, 0.35, 1);
@@ -393,7 +490,9 @@ export function validateSave(value: unknown): GameState | null {
       const hotFood = object(customer.hotFoodAddOn);
       const dish = hotFood.dish;
       const hotFoodPhase = hotFood.phase;
-      const stillShopping = ['MOVING_TO_SHELF', 'WAITING_FOR_PRODUCT'].includes(String(customer.state));
+      const stillShopping = ['MOVING_TO_SHELF', 'WAITING_FOR_PRODUCT'].includes(
+        String(customer.state),
+      );
       const breakfastAddOn =
         collectedAddOn && basket.egg > 0 && basket.bread > 0 && savedBasketLimit - basketRoom > 2
           ? 'collected'
@@ -423,7 +522,9 @@ export function validateSave(value: unknown): GameState | null {
         hasShopping &&
         (dish === 'grilledCorn' || dish === 'tomatoCheeseToast') &&
         ((hotFoodPhase === 'planned' && stillShopping) ||
-          (hotFoodPhase === 'collected' && customer.state !== 'LEAVING' && customer.state !== 'ENTERING'))
+          (hotFoodPhase === 'collected' &&
+            customer.state !== 'LEAVING' &&
+            customer.state !== 'ENTERING'))
           ? { hotFoodAddOn: { dish, phase: hotFoodPhase } }
           : {}),
         basket,
@@ -614,7 +715,7 @@ export function validateSave(value: unknown): GameState | null {
   if (raw.layoutVersion !== LAYOUT_VERSION) migrateLayout(state);
   restoreOffice(raw.office, state);
   state.career = validateCareer(raw.career, state);
-  restoreHotFood(raw.hotFood, state);
+  restoreHotFood(raw, state);
   state.marketRhythm = readMarketRhythm(raw.marketRhythm, state);
   const combo = object(raw.comboDisplay);
   if (combo.purchased === true && comboDisplayUnlocked(state)) {

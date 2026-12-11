@@ -84,7 +84,12 @@ export class InventorySystem {
   }
 
   stockFrom(id: ProductId, actor: ItemCounts, requested = 1): number {
-    if (!this.state.unlockedProducts.includes(id) || !validQuantity(requested)) return 0;
+    if (
+      id === 'grilledCorn' ||
+      !this.state.unlockedProducts.includes(id) ||
+      !validQuantity(requested)
+    )
+      return 0;
     const quantity = Math.min(
       requested,
       actor === this.state.inventory ? uncommittedItems(this.state, id) : actor[id],
@@ -96,7 +101,12 @@ export class InventorySystem {
   }
 
   takeFromShelf(id: ProductId, requested = 1): number {
-    if (!this.state.unlockedProducts.includes(id) || !validQuantity(requested)) return 0;
+    if (
+      id === 'grilledCorn' ||
+      !this.state.unlockedProducts.includes(id) ||
+      !validQuantity(requested)
+    )
+      return 0;
     const quantity = Math.min(requested, this.state.shelves[id]);
     this.state.shelves[id] -= quantity;
     return quantity;

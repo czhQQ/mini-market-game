@@ -97,6 +97,7 @@ export class CheckoutSystem {
     if (dish) {
       this.state.hotFood.sold[dish] += 1;
       this.state.hotFood.revenue += dishPrice;
+      if (dish === 'grilledCorn') this.state.career.sold.grilledCorn += 1;
     }
     if (staffed && distance(this.state.player, cashier) > GAME_CONFIG.interactionRadius) {
       this.state.career.cashierAwaySales++;

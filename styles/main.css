@@ -671,7 +671,8 @@ html[dir='rtl'] .backup-picker:focus-within {
   flex-shrink: 0;
 }
 .hot-food-overview,
-.hot-food-dish {
+.hot-food-dish,
+.kitchen-chef {
   padding: 12px;
   border: 1px solid #e5cca6;
   border-radius: 12px;
@@ -682,17 +683,21 @@ html[dir='rtl'] .backup-picker:focus-within {
 }
 .hot-food-overview h3,
 .hot-food-dish h3,
-.hot-food-dish header {
+.hot-food-dish header,
+.kitchen-chef h3,
+.kitchen-chef header {
   display: flex;
   align-items: center;
   margin: 0;
 }
 .hot-food-overview h3 > svg,
-.hot-food-dish h3 > svg {
+.hot-food-dish h3 > svg,
+.kitchen-chef h3 > svg {
   flex-shrink: 0;
   margin-inline-end: 6px;
 }
-.hot-food-dish header {
+.hot-food-dish header,
+.kitchen-chef header {
   justify-content: space-between;
 }
 .hot-food-dish header > strong {
@@ -753,7 +758,8 @@ html[dir='rtl'] .backup-picker:focus-within {
 }
 .hot-food-dish button,
 .hot-food-overview button,
-.hot-food-footer button {
+.hot-food-footer button,
+.kitchen-chef button {
   min-height: 44px;
 }
 .hot-food-dish > button {
@@ -764,6 +770,68 @@ html[dir='rtl'] .backup-picker:focus-within {
 }
 #hot-food-feedback:empty {
   display: none;
+}
+.hot-food-overview .hot-food-upgrade {
+  margin: 0 0 8px;
+  color: #6c533c;
+  font-size: 13px;
+}
+.kitchen-chef {
+  margin-bottom: 10px;
+}
+.kitchen-chef h3 {
+  flex-shrink: 0;
+}
+.kitchen-chef header > span {
+  margin-inline-start: 10px;
+  color: #6c533c;
+  font-size: 13px;
+  text-align: end;
+}
+.kitchen-chef > button {
+  margin-top: 8px;
+}
+.kitchen-chef #hot-food-chef-options > p {
+  margin: 6px 0;
+  color: #6c533c;
+  font-size: 13px;
+}
+.kitchen-chef-controls {
+  display: grid;
+  grid-gap: 8px;
+}
+.kitchen-chef-controls fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 5px 0 0;
+  border: 0;
+}
+.kitchen-chef-controls legend {
+  padding: 0;
+  color: #6c533c;
+  font-size: 13px;
+}
+.kitchen-chef-controls button[aria-pressed='true'] {
+  background: #6d4a2d;
+  border-color: #6d4a2d;
+  color: #fff7e6;
+}
+.kitchen-chef-controls button[data-chef-target] {
+  min-width: 48px;
+  flex-grow: 0;
+}
+@media (min-width: 720px) {
+  .game-dialog.hot-food-dialog {
+    width: calc(100% - 28px);
+    max-width: 720px;
+  }
+  .hot-food-dialog .hot-food-menu {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+  .hot-food-dialog .kitchen-chef-controls {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
 }
 .theme-options {
   display: grid;

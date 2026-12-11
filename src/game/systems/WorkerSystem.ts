@@ -180,7 +180,7 @@ export class WorkerSystem {
         target: { x: preferred.position.x, y: preferred.position.y + 65 },
       };
     for (const id of this.state.unlockedProducts) {
-      if (!worker.basket[id]) continue;
+      if (id === 'grilledCorn' || !worker.basket[id]) continue;
       const product = productById(id)!;
       if (this.state.shelves[id] < this.state.shelfCapacities[id])
         return {
