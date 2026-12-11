@@ -11,7 +11,8 @@ import {
   avaShelfPickup,
 } from '../data/avaOrders';
 import { atFishBank, fisheryUnlocked } from '../data/fishery';
-import { atHotFoodCounter, hotFoodShelfPickup } from '../data/hotFood';
+import { HOT_FOOD, atHotFoodCounter, hotFoodShelfPickup, hotFoodStationAt } from '../data/hotFood';
+import { KITCHEN_STATIONS } from '../data/kitchenLayout';
 import { OFFICE, nearVaultDoor } from '../data/office';
 import { CASH_POINTS, uncollectedCash } from '../data/cashPoints';
 import { playerLevel, xpForLevel } from '../data/upgrades';
@@ -79,7 +80,7 @@ export class Hud {
               <span id="cash-ready" class="cash-ready" hidden></span>
               <button class="manage-button ava-handoff-button" id="ava-handoff-button" type="button" aria-haspopup="dialog" aria-controls="ava-handoff-dialog" hidden>${icon('basket', 17)} <span data-ava-notice-label>Delivery table</span><strong data-ava-notice-clock hidden></strong></button>
               <button class="manage-button ava-shelf-button" id="ava-shelf-button" type="button" hidden>${icon('shelf', 17)} <span></span></button>
-              <button class="manage-button hot-food-button" id="hot-food-action" type="button" hidden>${icon('machine', 17)} <span></span></button>
+              <button class="manage-button hot-food-button" id="hot-food-action" type="button" hidden><span data-hot-food-icon="common" aria-hidden="true">${icon('basket', 17)}</span><span data-hot-food-icon="grilledCorn" aria-hidden="true" hidden>${productIcon('grilledCorn')}</span><span data-hot-food-icon="tomatoCheeseToast" aria-hidden="true" hidden>${productIcon('bread')}</span><span data-hot-food-label></span></button>
               <button class="manage-button fishery-supply-button" id="fishery-supply-button" aria-haspopup="dialog" aria-controls="fishery-supply-dialog" hidden>${icon('basket', 17)} <span>Fishery supplies</span></button>
             </div>
             <div class="hud-right">
@@ -224,18 +225,23 @@ export class Hud {
     this.hotFoodPickupProduct = ingredient?.product;
     this.hotFoodButton.hidden = !byCounter && !ingredient;
     if (byCounter || ingredient) {
+      const station = byCounter ? hotFoodStationAt(state) : null;
       const label = ingredient
         ? `${t('Take for hot food')} · ${t(productById(ingredient.product)!.name)} ×${ingredient.quantity}`
-        : t('Open kitchen');
-      const { manualJob, ready } = state.hotFood;
-      const status = byCounter
-        ? manualJob
+        : t(station ? KITCHEN_STATIONS[station].label : 'Open kitchen');
+      const { manualJob, ready, stock } = state.hotFood;
+      const status = station
+        ? manualJob?.dish === station
           ? t(`${Math.ceil(manualJob.remainingMs / 1000)}s`)
-          : ready.grilledCorn > 0 || ready.tomatoCheeseToast > 0
+          : ready[station] > 0
             ? t('Ready to plate')
-            : ''
-        : '';
-      const text = this.hotFoodButton.querySelector('span')!;
+            : `${stock[station]}/${HOT_FOOD.capacity}`
+        : byCounter && (ready.grilledCorn > 0 || ready.tomatoCheeseToast > 0)
+          ? t('Ready to plate')
+          : '';
+      for (const icon of this.hotFoodButton.querySelectorAll<HTMLElement>('[data-hot-food-icon]'))
+        icon.hidden = icon.dataset.hotFoodIcon !== (station ?? 'common');
+      const text = this.hotFoodButton.querySelector('[data-hot-food-label]')!;
       const display = status ? `${label} · ${status}` : label;
       if (text.textContent !== display) text.textContent = display;
       if (byCounter && this.hotFoodButton.getAttribute('aria-controls') !== 'hot-food-dialog') {

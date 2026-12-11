@@ -12,8 +12,8 @@ import { BREAKFAST_COMBO, breakfastComboStock } from '../data/comboDisplay';
 import { availableCartCount } from '../data/carts';
 import { FISH_BANK, FISH_BATCH_SIZE, FISH_POND, FISH_TANK, fisheryUnlocked } from '../data/fishery';
 import { GAME_CONFIG as G } from '../data/gameConfig';
-import { HOT_FOOD } from '../data/hotFood';
-import { KITCHEN_LAYOUT } from '../data/kitchenLayout';
+import { HOT_FOOD, HOT_FOOD_MENU } from '../data/hotFood';
+import { KITCHEN_LAYOUT, KITCHEN_STATIONS } from '../data/kitchenLayout';
 import { MACHINES } from '../data/machines';
 import { OFFICE, OFFICE_ROOMS, OFFICE_WALLS, OFFICE_FURNITURE } from '../data/office';
 import { plotCount, plotPosition, productById, PRODUCTS, shelfBuilt } from '../data/products';
@@ -304,7 +304,7 @@ export class CanvasMarket {
     this.text({ x, y: y - 49 }, t('Combo display'), 17, '#86502b');
     this.text({ x, y: y + 29 }, `×${count} · $${BREAKFAST_COMBO.price}`, 15, '#fff8e8');
   }
-  private drawHotFoodCounter(state: GameState): void {
+  private drawHotFoodCounter(state: GameState, time: number): void {
     if (!state.hotFood.purchased) return;
     const { x, y } = HOT_FOOD.position;
     const { grilledCorn, tomatoCheeseToast } = state.hotFood.stock;
@@ -322,20 +322,38 @@ export class CanvasMarket {
     this.text({ x: x - 30, y: y + 7 }, `🌽 ${grilledCorn}`, 17, '#713c26');
     this.text({ x: x + 30, y: y + 7 }, `🍞 ${tomatoCheeseToast}`, 17, '#713c26');
     this.spot(HOT_FOOD.playerSpot);
-    const bench = KITCHEN_LAYOUT.prepBench;
-    this.floor(
-      rectangle(bench, KITCHEN_LAYOUT.prepHalfWidth, KITCHEN_LAYOUT.prepHalfDepth),
-      '#737c72',
-    );
-    this.floor(rectangle(bench, 86, 22), '#e7d9bc');
-    this.floor(rectangle({ x: bench.x - 47, y: bench.y }, 32, 16), '#484445');
-    const heat = state.hotFood.manualJob || state.hotFood.chef.job ? '#e68646' : '#898683';
-    for (const dx of [-61, -33]) this.circle({ x: bench.x + dx, y: bench.y }, 9, heat);
-    this.floor(rectangle({ x: bench.x + 39, y: bench.y }, 34, 16), '#a56748');
-    if (state.hotFood.chef.hired) {
-      const chef = KITCHEN_LAYOUT.chefSpot;
-      this.person(chef, '#a66040');
-      for (const dx of [-5, 0, 5]) this.circle({ x: chef.x + dx, y: chef.y - 21 }, 4, '#fff9e8');
+    for (const dish of HOT_FOOD_MENU) {
+      const { label, center, chefSpot, playerSpot } = KITCHEN_STATIONS[dish];
+      const cornTable = dish === 'grilledCorn';
+      const staff = state.hotFood.chefs[dish];
+      const working = Boolean(staff.job && staff.job.remainingMs > 0);
+      if (staff.hired) {
+        this.person(chefSpot, cornTable ? '#6e925c' : '#ad7265');
+        for (const dx of [-5, 0, 5])
+          this.circle({ x: chefSpot.x + dx, y: chefSpot.y - 21 }, 4, '#fff9e8');
+      }
+      this.floor(
+        rectangle(center, KITCHEN_LAYOUT.prepHalfWidth, KITCHEN_LAYOUT.prepHalfDepth),
+        '#a76f4d',
+      );
+      this.floor(rectangle(center, 53, 23), '#e6bc8e');
+      this.floor(rectangle({ x: center.x - 17, y: center.y }, 23, 16), '#b98159');
+      this.circle({ x: center.x + 30, y: center.y }, 15, cornTable ? '#688756' : '#ae7454');
+      const movement =
+        working || state.hotFood.manualJob?.dish === dish ? Math.sin(time / 155) * 2 : 0;
+      this.text(
+        { x: center.x - 17 + movement, y: center.y },
+        cornTable ? '🌽' : '🍞',
+        21,
+        '#5b3c2b',
+      );
+      this.text({ x: center.x + 30, y: center.y }, cornTable ? '🌽' : '🧀', 13, '#5b3c2b');
+      if (working) {
+        for (const dx of [-8, 8])
+          this.circle({ x: chefSpot.x + dx, y: chefSpot.y + 15 + movement }, 3, '#e4b38b');
+      }
+      this.text({ x: center.x, y: center.y + 34 }, t(label), 14, cornTable ? '#375833' : '#724941');
+      this.spot(playerSpot);
     }
   }
   private swimFish(
@@ -582,7 +600,7 @@ export class CanvasMarket {
     this.station(G.trash, '♻', '回收', '#becbbe');
     this.drawAvaFurniture(state);
     this.drawComboDisplay(state);
-    this.drawHotFoodCounter(state);
+    this.drawHotFoodCounter(state, time);
     const counter = theme ? tint(theme.checkout) : '#b8d6b7';
     this.station(G.checkout, '🧾', '收银台', counter);
     this.spot(G.cashierSpot);

@@ -193,14 +193,29 @@ function restoreHotFood(raw: Record<string, unknown>, state: GameState): void {
     const remainingMs = number(job.remainingMs, 0, HOT_FOOD_DISHES[dish].cookMs);
     return quantity && (remainingMs || canHold) ? { dish, quantity, remainingMs } : null;
   };
-  const chef = object(saved.chef);
-  const selected = HOT_FOOD_MENU.find(
-    (dish) => dish === chef.dish && hotFoodDishUnlocked(state, dish),
-  );
-  hotFood.chef.hired = chef.hired === true;
-  hotFood.chef.dish = selected ?? 'grilledCorn';
-  hotFood.chef.target = chef.target === 4 ? 4 : 2;
-  hotFood.chef.job = hotFood.chef.hired ? readJob(chef.job, 2, true) : null;
+  if (saved.chefs) {
+    for (const dish of HOT_FOOD_MENU) {
+      const rawChef = object(object(saved.chefs)[dish]);
+      const chef = hotFood.chefs[dish];
+      chef.hired = rawChef.hired === true && hotFoodDishUnlocked(state, dish);
+      chef.target = rawChef.target === 4 ? 4 : 2;
+      const job = chef.hired ? readJob(rawChef.job, 2, true) : null;
+      if (job?.dish === dish) chef.job = job;
+    }
+  } else {
+    const rawChef = object(saved.chef);
+    if (rawChef.hired === true) {
+      const dish =
+        HOT_FOOD_MENU.find((id) => id === rawChef.dish && hotFoodDishUnlocked(state, id)) ??
+        'grilledCorn';
+      const chef = hotFood.chefs[dish];
+      chef.hired = true;
+      chef.target = rawChef.target === 4 ? 4 : 2;
+      const job = readJob(rawChef.job, 2, true);
+      if (job?.dish === dish) chef.job = job;
+      else if (job) hotFood.ready[job.dish] += job.quantity;
+    }
+  }
   hotFood.manualJob = readJob(saved.manualJob, HOT_FOOD.batchSize, false);
 
   const oldGrill = object(object(raw.machines).grill);

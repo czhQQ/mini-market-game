@@ -667,8 +667,15 @@ html[dir='rtl'] .backup-picker:focus-within {
 .manage-button.hot-food-button:hover {
   background: #f2d29d;
 }
-.hot-food-button > svg {
+.hot-food-button > [data-hot-food-icon] {
   flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+}
+.hot-food-button > [data-hot-food-icon] > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
 }
 .hot-food-overview,
 .hot-food-dish,
@@ -765,6 +772,9 @@ html[dir='rtl'] .backup-picker:focus-within {
 .hot-food-dish > button {
   width: 100%;
 }
+.hot-food-dish .kitchen-dish-actions {
+  margin-top: 5px;
+}
 .hot-food-footer > :not([hidden]):not(:empty) {
   margin-top: 8px;
 }
@@ -777,7 +787,7 @@ html[dir='rtl'] .backup-picker:focus-within {
   font-size: 13px;
 }
 .kitchen-chef {
-  margin-bottom: 10px;
+  margin-top: 10px;
 }
 .kitchen-chef h3 {
   flex-shrink: 0;
@@ -791,18 +801,9 @@ html[dir='rtl'] .backup-picker:focus-within {
 .kitchen-chef > button {
   margin-top: 8px;
 }
-.kitchen-chef #hot-food-chef-options > p {
-  margin: 6px 0;
-  color: #6c533c;
-  font-size: 13px;
-}
 .kitchen-chef-controls {
-  display: grid;
-  grid-gap: 8px;
-}
-.kitchen-chef-controls fieldset {
   min-width: 0;
-  margin: 0;
+  margin: 7px 0 0;
   padding: 5px 0 0;
   border: 0;
 }
@@ -820,17 +821,35 @@ html[dir='rtl'] .backup-picker:focus-within {
   min-width: 48px;
   flex-grow: 0;
 }
+.kitchen-staff-list {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.kitchen-staff-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 0;
+}
+.kitchen-staff-list li + li {
+  border-top: 1px solid #e5cca6;
+}
+.kitchen-staff-list li > div > span {
+  display: block;
+  margin-top: 2px;
+  font-size: 13px;
+  color: #6c533c;
+}
 @media (min-width: 720px) {
   .game-dialog.hot-food-dialog {
     width: calc(100% - 28px);
-    max-width: 720px;
+    max-width: 560px;
   }
-  .hot-food-dialog .hot-food-menu {
+  .hot-food-dialog .kitchen-worktables {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     align-items: start;
-  }
-  .hot-food-dialog .kitchen-chef-controls {
-    grid-template-columns: minmax(0, 1fr) auto;
   }
 }
 .theme-options {

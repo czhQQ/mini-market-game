@@ -9,7 +9,12 @@ import { helpContent } from './game/ui/HelpPanel';
 import { GAME_CONFIG } from './game/data/gameConfig';
 import { avaAtHandoff, avaHandoffUnlocked, avaRecoverableCount } from './game/data/avaOrders';
 import { atFishBank, fisheryUnlocked } from './game/data/fishery';
-import { HOT_FOOD_INGREDIENTS, atHotFoodCounter } from './game/data/hotFood';
+import {
+  HOT_FOOD_INGREDIENTS,
+  HOT_FOOD_MENU,
+  atHotFoodCounter,
+  hotFoodStationAt,
+} from './game/data/hotFood';
 import { CAMERA_ZOOM, clampCameraZoom } from './game/data/cameraConfig';
 import { MACHINES, equipmentSpeed } from './game/data/machines';
 import { marketRhythmUnlocked, marketRhythmView } from './game/data/marketRhythm';
@@ -65,6 +70,7 @@ import { workerPriority } from './game/systems/validateCareer';
 import { mountSettingsExtras } from './game/ui/SettingsExtras';
 import type {
   BusinessContract,
+  HotFoodDish,
   MachineId,
   ProductId,
   ShopStyle,
@@ -126,7 +132,7 @@ async function openMarket(): Promise<void> {
         refreshManagement();
         refreshAvaHandoff();
         if (fisheryDialog.open) refreshFisheryPanel(fisheryDialog, engine.state);
-        if (hotFoodDialog.open) refreshHotFoodCounter(hotFoodDialog, engine.state);
+        if (hotFoodDialog.open) refreshHotFoodCounter(hotFoodDialog, engine.state, hotFoodStation);
       },
     });
     ready = true;
@@ -428,13 +434,15 @@ async function openMarket(): Promise<void> {
 
   const hotFoodDialog = document.querySelector<HTMLDialogElement>('#hot-food-dialog')!;
   let hotFoodWasPaused = false;
+  let hotFoodStation: HotFoodDish | null = null;
 
   function showHotFoodCounter(): void {
     if (!ready || document.querySelector('dialog[open]') || !atHotFoodCounter(engine.state)) return;
     hotFoodWasPaused = paused;
     setPaused(true);
-    hotFoodDialog.innerHTML = html(hotFoodCounterPanel(engine.state));
-    refreshHotFoodCounter(hotFoodDialog, engine.state);
+    hotFoodStation = hotFoodStationAt(engine.state);
+    hotFoodDialog.innerHTML = html(hotFoodCounterPanel(engine.state, hotFoodStation));
+    refreshHotFoodCounter(hotFoodDialog, engine.state, hotFoodStation);
     hotFoodDialog.showModal();
   }
 
@@ -446,26 +454,32 @@ async function openMarket(): Promise<void> {
     const button = (event.target as Element).closest<HTMLButtonElement>('button');
     if (!button || button.disabled) return;
     const ingredient = HOT_FOOD_INGREDIENTS.find((id) => id === button.dataset.hotFoodRoute);
-    if (button.id === 'hot-food-close' || ingredient) {
+    const worktable = HOT_FOOD_MENU.find((dish) => dish === button.dataset.findWorktable);
+    if (button.id === 'hot-food-close' || ingredient || worktable) {
       hotFoodDialog.close();
       if (ingredient) runtime.showHotFoodLocation(ingredient);
+      if (worktable) runtime.showHotFoodWorktable(worktable);
       return;
     }
 
     const { hotFood } = engine;
-    const { hotFoodStage, hotFoodCook, hotFoodPlate, chefDish, chefTarget } = button.dataset;
-    const dish = hotFoodStage ?? hotFoodCook ?? hotFoodPlate ?? chefDish;
+    const { hotFoodStage, hotFoodCook, hotFoodPlate, hireChef, chefStation, chefTarget } =
+      button.dataset;
+    const dish = HOT_FOOD_MENU.find(
+      (entry) => entry === (hotFoodStage ?? hotFoodCook ?? hotFoodPlate ?? hireChef ?? chefStation),
+    );
     let feedback = '';
-    if (dish === 'grilledCorn' || dish === 'tomatoCheeseToast') {
+    if (dish) {
       if (hotFoodStage && hotFood.stageIngredients(dish))
         feedback = 'Ingredients set aside at the counter';
       else if (hotFoodCook && hotFood.startCooking(dish)) feedback = 'Cooking started';
       else if (hotFoodPlate && hotFood.stockDish(dish)) feedback = 'Food plated';
-      else if (chefDish && hotFood.setChefDish(dish)) feedback = 'Chef plan updated';
-    } else if (button.id === 'hot-food-hire-chef' && hotFood.hireChef()) {
-      feedback = 'Chef hired';
-    } else if (chefTarget === '2' || chefTarget === '4') {
-      if (hotFood.setChefTarget(chefTarget === '2' ? 2 : 4)) feedback = 'Chef plan updated';
+      else if (hireChef && hotFood.hireChef(dish)) feedback = 'Chef hired';
+      else if (
+        (chefTarget === '2' || chefTarget === '4') &&
+        hotFood.setChefTarget(dish, chefTarget === '2' ? 2 : 4)
+      )
+        feedback = 'Chef plan updated';
     } else if (button.id === 'hot-food-release' && hotFood.releaseIngredients()) {
       feedback = 'Ingredients returned to your basket';
     }
@@ -476,7 +490,7 @@ async function openMarket(): Promise<void> {
       hotFoodDialog.close();
       return;
     }
-    refreshHotFoodCounter(hotFoodDialog, engine.state);
+    refreshHotFoodCounter(hotFoodDialog, engine.state, hotFoodStation);
     hotFoodDialog.querySelector('#hot-food-feedback')!.textContent = t(feedback);
     if (button.hidden || button.disabled)
       hotFoodDialog.querySelector<HTMLElement>('#hot-food-close')!.focus();
@@ -816,9 +830,10 @@ async function openMarket(): Promise<void> {
       managementCategory === 'staff'
         ? [
             state.hotFood.purchased,
-            state.hotFood.chef.hired,
-            state.hotFood.chef.dish,
-            state.hotFood.chef.target,
+            ...HOT_FOOD_MENU.flatMap((dish) => {
+              const { hired, target } = state.hotFood.chefs[dish];
+              return [hired, target];
+            }),
           ]
         : null,
     ]);
@@ -919,11 +934,21 @@ async function openMarket(): Promise<void> {
     }
     if (target.closest('#upgrade-hot-food')) {
       if (engine.hotFood.upgrade()) {
-        managementMessage = 'Kitchen upgraded';
+        managementMessage = 'Kitchen skills improved';
         runtime.persist();
         hud.update(state);
         renderManagement();
       }
+      return;
+    }
+    const worktable =
+      target.closest<HTMLButtonElement>('[data-find-worktable]')?.dataset.findWorktable;
+    const dish = HOT_FOOD_MENU.find((entry) => entry === worktable);
+    if (dish) {
+      closeManagement();
+      if (hotFoodStationAt(state) === dish) showHotFoodCounter();
+      else runtime.showHotFoodWorktable(dish);
+      hud.update(state);
       return;
     }
     if (target.closest('#find-hot-food')) {

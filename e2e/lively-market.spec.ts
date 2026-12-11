@@ -1,5 +1,5 @@
 import { GAME_CONFIG } from '../src/game/data/gameConfig';
-import { KITCHEN_LAYOUT } from '../src/game/data/kitchenLayout';
+import { KITCHEN_LAYOUT, KITCHEN_STATIONS } from '../src/game/data/kitchenLayout';
 import { expect, test } from '@playwright/test';
 import type { CustomerData } from '../src/game/types';
 
@@ -48,7 +48,7 @@ test('rush-hour countdown runs behind Pause, reward and audio settings survive r
   expect(result).toMatchObject({ xp: 75, effects: 0.25, music: 0, rush: { result: 'won' } });
 });
 
-test('open kitchen, chef and compact customer mood indicators render in the expanded store', async ({
+test('two dedicated kitchen worktables and cooks render in the expanded store', async ({
   page,
 }) => {
   await page.goto('./?debug=true');
@@ -59,11 +59,16 @@ test('open kitchen, chef and compact customer mood indicators render in the expa
     engine.state.money = 10000;
     engine.state.xp = 19000;
     engine.state.totalServed = 260;
-    for (let area = 0; area < 3; area++) engine.purchaseUpgrade('expansion');
+    for (let area = 0; area < 4; area++) engine.purchaseUpgrade('expansion');
     engine.purchaseUpgrade('corn');
     engine.purchaseUpgrade('grillMachine');
+    engine.purchaseUpgrade('pasteMachine');
+    engine.purchaseUpgrade('wheatPlots');
+    engine.purchaseUpgrade('breadOven');
+    engine.purchaseUpgrade('dairyMachine');
     engine.state.player = kitchenSpot;
     engine.state.hotFood.stock.grilledCorn = 4;
+    engine.state.hotFood.stock.tomatoCheeseToast = 2;
     engine.state.shelves.corn = 12;
     const empty = Object.fromEntries(Object.keys(engine.state.inventory).map((id) => [id, 0]));
     engine.state.customers = [0, 70000, 110000].map(
@@ -91,8 +96,11 @@ test('open kitchen, chef and compact customer mood indicators render in the expa
       ),
       annex: world.scene.getObjectByName('open-kitchen-annex')?.visible,
       counter: world.scene.getObjectByName('hot-food-counter')?.visible,
+      worktables: ['grilledCorn', 'tomatoCheeseToast'].map(
+        (dish) => world.scene.getObjectByName(`kitchen-worktable:${dish}`)?.visible,
+      ),
       separateGrill: !!world.scene.getObjectByName('machine-grill'),
-        separateShelf: !!world.scene.getObjectByName('shelf-grilledCorn')?.visible,
+      separateShelf: !!world.scene.getObjectByName('shelf-grilledCorn')?.visible,
       shadows: world.renderer.shadowMap.enabled,
     };
   }, KITCHEN_LAYOUT.playerSpot);
@@ -100,6 +108,7 @@ test('open kitchen, chef and compact customer mood indicators render in the expa
   expect(result).toMatchObject({
     annex: true,
     counter: true,
+    worktables: [true, true],
     separateGrill: false,
     separateShelf: false,
   });
@@ -108,19 +117,42 @@ test('open kitchen, chef and compact customer mood indicators render in the expa
   await page.locator('#hot-food-action').click();
   const kitchen = page.locator('#hot-food-dialog');
   await expect(kitchen.getByRole('heading', { name: 'Open kitchen' })).toBeVisible();
-  await kitchen.locator('#hot-food-hire-chef').click();
-  await expect(kitchen.locator('[data-chef-dish="grilledCorn"]')).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  );
+  await expect(kitchen.locator('[data-find-worktable]')).toHaveCount(2);
+  await kitchen.locator('[data-find-worktable="grilledCorn"]').click();
+  await expect(page.locator('#goal-guide')).toContainText('Corn worktable');
+  await page.evaluate((spot) => {
+    window.__MARKET__.engine.state.player = spot;
+  }, KITCHEN_STATIONS.grilledCorn.playerSpot);
+  await expect(page.locator('#hot-food-action')).toContainText('Corn worktable');
+  await page.locator('#hot-food-action').click();
+  await expect(kitchen.getByRole('heading', { name: 'Corn worktable' })).toBeVisible();
+  await kitchen.locator('[data-hire-chef="grilledCorn"]').click();
   await kitchen.locator('[data-chef-target="4"]').click();
-  await expect(kitchen.locator('#hot-food-chef-status')).toHaveText('Stock target reached');
+  await expect(kitchen.locator('[data-chef-status]')).toHaveText('Stock target reached');
+  await expect(kitchen.locator('[data-hot-food-cook="tomatoCheeseToast"]')).toHaveCount(0);
   await kitchen.locator('#hot-food-close').click();
+
+  await page.evaluate((spot) => {
+    window.__MARKET__.engine.state.player = spot;
+  }, KITCHEN_STATIONS.tomatoCheeseToast.playerSpot);
+  await expect(page.locator('#hot-food-action')).toContainText('Toast worktable');
+  await page.locator('#hot-food-action').click();
+  await expect(kitchen.getByRole('heading', { name: 'Toast worktable' })).toBeVisible();
+  await kitchen.locator('[data-hire-chef="tomatoCheeseToast"]').click();
+  await expect(kitchen.locator('[data-chef-target="2"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(kitchen.locator('[data-chef-status]')).toHaveText('Stock target reached');
+  await expect(kitchen.locator('[data-hot-food-cook="grilledCorn"]')).toHaveCount(0);
+  await kitchen.locator('#hot-food-close').click();
+
   await expect
     .poll(() =>
-      page.evaluate(() => window.__MARKET__.world.scene.getObjectByName('kitchen-chef')?.visible),
+      page.evaluate(() =>
+        ['grilledCorn', 'tomatoCheeseToast'].map(
+          (dish) => window.__MARKET__.world.scene.getObjectByName(`kitchen-chef:${dish}`)?.visible,
+        ),
+      ),
     )
-    .toBe(true);
+    .toEqual([true, true]);
   await page.screenshot({ path: 'test-results/lively-kitchen.png' });
 });
 

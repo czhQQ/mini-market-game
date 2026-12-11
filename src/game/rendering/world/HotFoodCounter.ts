@@ -1,6 +1,6 @@
 import { Group, MeshStandardMaterial } from 'three';
 import { HOT_FOOD } from '../../data/hotFood';
-import { KITCHEN_LAYOUT } from '../../data/kitchenLayout';
+import { KITCHEN_LAYOUT, KITCHEN_STATIONS } from '../../data/kitchenLayout';
 import type { GameState, HotFoodDish } from '../../types';
 import { createCharacter, createProduce } from '../Models';
 import { block, disc, label, PALETTE as C, ring, sphere } from './WorldKit';
@@ -9,57 +9,69 @@ const dark = 0x734334;
 const copper = 0xb76643;
 const warm = 0xf8dca4;
 
-export function createKitchenWorkbench() {
+export function createKitchenWorkbench(dish: HotFoodDish) {
   const group = new Group();
-  group.name = 'kitchen-workbench';
+  group.name = `kitchen-worktable:${dish}`;
   const width = (KITCHEN_LAYOUT.prepHalfWidth * 2) / 100;
   const depth = (KITCHEN_LAYOUT.prepHalfDepth * 2) / 100;
-  block(group, 0, 0.23, 0, width - 0.04, 0.45, depth - 0.04, 0x738477);
-  block(group, 0, 0.49, 0, width, 0.08, depth, 0xe0d6bf);
-  for (const x of [-0.6, -0.29, 0.27, 0.57]) {
-    block(group, x, 0.24, depth / 2, 0.25, 0.34, 0.034, 0x89978a);
-    block(group, x, 0.36, depth / 2 + 0.027, 0.11, 0.025, 0.041, 0xd7dcd0);
+  const cornTable = dish === 'grilledCorn';
+  for (const x of [-0.48, 0.48]) {
+    for (const z of [-0.185, 0.185]) block(group, x, 0.21, z, 0.083, 0.41, 0.083, 0xa76f4d);
+    block(group, x, 0.35, 0, 0.07, 0.05, depth - 0.1, 0xb17a54);
   }
-  block(group, -0.49, 0.56, 0, 0.64, 0.08, 0.43, 0x484445);
-  block(group, 0.03, 0.555, 0, 0.26, 0.06, 0.33, 0xa56748);
-  block(group, 0.52, 0.68, 0, 0.57, 0.29, 0.42, 0x87786d);
-  block(group, 0.52, 0.68, 0.207, 0.41, 0.17, 0.035, 0x473d3b);
-  block(group, 0.52, 0.78, 0.24, 0.34, 0.023, 0.038, 0xd1c7b2);
-  const ovenLight = block(group, 0.52, 0.668, 0.229, 0.31, 0.093, 0.015, 0xefd18a);
-  for (const x of [-0.65, -0.35]) {
-    disc(group, x, 0.605, 0, 0.12, 0.013, 0x292e2e);
-    disc(group, x, 0.617, 0, 0.087, 0.013, 0x817865);
-  }
-  const heat = [-0.65, -0.35].map((x) => disc(group, x, 0.626, 0, 0.065, 0.012, 0xde783e));
-  const steady = { x: -0.65, z: 0 };
-  const steam = Array.from({ length: 3 }, () =>
-    sphere(group, steady.x, 0.66, steady.z, 0.022, 0xf7f3e6),
-  );
-  for (const marker of [...heat, ovenLight, ...steam]) marker.visible = false;
+  block(group, 0, 0.432, 0, width, 0.08, depth, 0xe2b788);
+  block(group, -0.15, 0.49, 0, 0.45, 0.036, 0.34, cornTable ? 0xae693f : 0x9e643f);
+  for (const index of [0, 1])
+    block(group, -0.15, 0.51, -0.1 + index * 0.18, 0.36, 0.004, 0.012, 0xc99160, false);
+  disc(group, 0.356, 0.486, 0.05, 0.17, 0.025, cornTable ? 0x688756 : 0xb37b58);
+
+  const finished = createHotFoodDish(dish);
+  finished.position.set(-0.15, 0.513, 0);
+  finished.scale.setScalar(cornTable ? 1.46 : 0.83);
+  finished.rotation.y = cornTable ? 0.72 : -0.18;
+  group.add(finished);
+
+  const food = cornTable
+    ? (['corn', 'corn'] as const)
+    : (['bread', 'cheese', 'tomatoPaste'] as const);
+  food.forEach((ingredient, index) => {
+    const piece = createProduce(ingredient);
+    piece.position.set(0.28 + (index % 2) * 0.13, 0.515, index > 1 ? 0.09 : 0.015);
+    piece.scale.setScalar(cornTable ? 0.91 : 0.48);
+    piece.rotation.y = index * 1.2 + 0.1;
+    if (cornTable) piece.rotation.z = 0.98;
+    group.add(piece);
+  });
+
+  const station = KITCHEN_STATIONS[dish];
+  const guide = ring(group, 0.17, C.gold, 0.028);
+  guide.position.x = (station.playerSpot.x - station.center.x) / 100;
+  guide.position.z = (station.playerSpot.y - station.center.y) / 100;
+  const title = label(group, station.label, 1.06, 0.21, {
+    id: `kitchen:${dish}`,
+    kind: 'object',
+    mount: 'billboard',
+    foreground: '#fff8e8',
+    background: cornTable ? '#517552' : '#814d47',
+    border: false,
+  });
+  title.object.position.set(0, 0.31, 0.32);
   return {
     group,
-    update(state: GameState, time: number): void {
-      const manualDish = state.hotFood.manualJob?.dish;
-      const chefDish = state.hotFood.chef.job?.dish;
-      const grilling = manualDish === 'grilledCorn' || chefDish === 'grilledCorn';
-      for (const disc of heat) disc.visible = grilling;
-      ovenLight.visible = manualDish === 'tomatoCheeseToast' || chefDish === 'tomatoCheeseToast';
-      steam.forEach((puff, index) => {
-        puff.visible = grilling;
-        if (!grilling) return;
-        const rise = ((time + index * 420) % 1250) / 1250;
-        puff.position.set(steady.x + Math.sin(rise * Math.PI) * 0.12, 0.65 + rise * 0.48, 0.01);
-        puff.scale.setScalar(0.025 * (1.2 - rise));
-      });
+    update(time: number, working: boolean): void {
+      const motion = working ? Math.sin(time / 155) : 0;
+      finished.rotation.y = (cornTable ? 0.72 : -0.18) + motion * 0.12;
+      finished.position.y = 0.513 + Math.abs(motion) * 0.025;
     },
   };
 }
 
-export function createKitchenChef() {
-  const chef = createCharacter('cashier', 0xb66643);
-  chef.group.name = 'kitchen-chef';
-  chef.setFacing(-0.65, -1);
-  chef.setRegularApron(0x576f59);
+export function createKitchenChef(dish: HotFoodDish) {
+  const cornChef = dish === 'grilledCorn';
+  const chef = createCharacter('cashier', cornChef ? 0x7b9360 : 0xbc785f);
+  chef.group.name = `kitchen-chef:${dish}`;
+  chef.setFacing(cornChef ? 0.07 : -0.07, 1);
+  chef.setRegularApron(cornChef ? 0x537958 : 0x9b5e59);
   disc(chef.group, 0, 0.718, 0.001, 0.128, 0.067, 0xf9f3e4);
   for (const [x, z, radius] of [
     [0, -0.022, 0.091],
@@ -67,7 +79,19 @@ export function createKitchenChef() {
     [0.077, 0.009, 0.068],
   ])
     sphere(chef.group, x, 0.779, z, radius, 0xfff8e8);
-  return chef;
+  let lastReach = -Infinity;
+  return {
+    group: chef.group,
+    update(time: number, hired: boolean, working: boolean): void {
+      chef.group.visible = hired;
+      if (!hired) return;
+      if (working && time >= lastReach) {
+        chef.reach('place');
+        lastReach = time + (cornChef ? 650 : 810);
+      }
+      chef.animate(time, false);
+    },
+  };
 }
 
 export function createHotFoodDish(dish: HotFoodDish): Group {

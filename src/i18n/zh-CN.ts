@@ -614,11 +614,15 @@ export const chineseCopy: Record<string, string> = {
   'Find open kitchen': '标记厨房',
   'Build open kitchen': '扩建开放厨房',
   'Open kitchen is ready': '开放厨房已建好',
-  'Upgrade kitchen': '升级厨房',
-  'Kitchen level': '厨房等级',
-  'Kitchen upgraded': '厨房已升级',
-  'Kitchen oven upgraded': '厨房烤炉已升级',
+  'Improve kitchen skills': '提升厨艺',
+  'Kitchen skill level': '厨艺等级',
+  'Kitchen skills improved': '厨艺已提升',
   'Kitchen prep station': '厨房备料台',
+  'Corn worktable': '烤玉米台',
+  'Toast worktable': '烤面包台',
+  'Find worktable': '标记工作台',
+  'Kitchen team': '厨房员工',
+  'Chef position open': '未雇用厨师',
   'Kitchen chef hired': '厨师到岗了',
   'Kitchen batch started': '开始烤制',
   'Kitchen batch ready': '烤好了，可以上柜',
@@ -627,7 +631,8 @@ export const chineseCopy: Record<string, string> = {
     '解锁玉米田、扩建到胡萝卜园后，就能建造开放厨房。',
   'Unlock tomato cans, bread, and cheese to cook this dish.':
     '解锁番茄罐头、面包和奶酪后可烤这道菜。',
-  'Cook fresh corn and toast in the kitchen behind the shop.': '在店后厨房现烤玉米和面包。',
+  'Use separate worktables for corn and toast in the kitchen behind the shop.':
+    '店后厨房有两个工作台，分别做烤玉米和烤面包。',
   'Find corn field': '找玉米田',
   Chef: '厨师',
   'Hire chef': '雇用厨师',
@@ -846,8 +851,8 @@ export const chineseCopy: Record<string, string> = {
     '在「经营 → 加工」可优先补足鲜货、优先加工，或暂停投料。「随到随做」有原料便开工，「攒满再做」会等够一整批。暂停后设备会先做完当前这批。',
   'Supply tomatoes to the cannery, coffee beans to the grinder, and milk to the dairy kitchen. The accountant audits completed business: 2 XP per tier for every five paid orders, never idle XP.':
     '番茄送罐头机，咖啡豆送磨豆机，牛奶送奶酪工坊。会计每核算 5 笔成交，就能按等级每级奖励 2 点经验。',
-  'Find the open kitchen from Manage → Machines. Bring fresh corn or toast ingredients to cook a batch by hand. Hire a chef to keep a small amount of one dish on display.':
-    '在「经营 → 加工」定位开放厨房。带上鲜玉米或烤面包的食材，可以亲自做一批。雇用厨师后，他会按你选的菜品少量补柜。',
+  'Find the open kitchen from Manage → Machines. Bring ingredients to the corn or toast worktable to cook a batch by hand. Each worktable can have its own chef and stock target.':
+    '在「经营 → 加工」定位开放厨房。把食材带到烤玉米台或烤面包台，就能亲自做一批。两张台子可以分别雇人，设定各自的补柜份数。',
   'Rush hours, queues and delivery': '营业高峰、排队与窗口外送',
   'Manage → Goals offers optional 90-second rush hours: Gentle (6 orders, 75 XP), Busy (12, 150 XP), and Festival (20, 250 XP). Each difficulty requires enough carts, experience and some shelf stock. New attempts unlock after 60 seconds. Failure costs no money.':
     '在「经营 → 目标」可挑战 90 秒高峰。街坊小高峰需完成 6 单，奖励 75 点经验；繁忙集市 12 单得 150 点；集市节庆 20 单得 250 点。备好货和购物车，达到相应经验要求即可开始。每次间隔 60 秒，失败不扣钱。',

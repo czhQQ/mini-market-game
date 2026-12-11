@@ -4,7 +4,7 @@ import { BREAKFAST_COMBO } from './comboDisplay';
 import { GAME_CONFIG } from './gameConfig';
 import { FISH_POND, fisheryUnlocked } from './fishery';
 import { HOT_FOOD } from './hotFood';
-import { KITCHEN_LAYOUT } from './kitchenLayout';
+import { KITCHEN_LAYOUT, KITCHEN_STATIONS } from './kitchenLayout';
 import { MACHINES } from './machines';
 import { PRODUCTS, shelfBuilt } from './products';
 import type { GameState, Vec2 } from '../types';
@@ -109,14 +109,9 @@ export function worldSolids(state: GameState): Rect[] {
   if (state.comboDisplay.purchased) solids.push(rectangle(BREAKFAST_COMBO.position, 64, 38));
   if (state.hotFood.purchased) {
     solids.push(rectangle(HOT_FOOD.position, HOT_FOOD.halfWidth, HOT_FOOD.halfDepth));
-    solids.push(
-      rectangle(
-        KITCHEN_LAYOUT.prepBench,
-        KITCHEN_LAYOUT.prepHalfWidth,
-        KITCHEN_LAYOUT.prepHalfDepth,
-      ),
-      ...ORIGINAL_NORTH_BOUNDARY,
-    );
+    for (const { center } of Object.values(KITCHEN_STATIONS))
+      solids.push(rectangle(center, KITCHEN_LAYOUT.prepHalfWidth, KITCHEN_LAYOUT.prepHalfDepth));
+    solids.push(...ORIGINAL_NORTH_BOUNDARY);
   }
   if (fisheryUnlocked(state))
     solids.push(rectangle(FISH_POND, FISH_POND_HALF_WIDTH, FISH_POND_HALF_DEPTH));

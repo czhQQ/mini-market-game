@@ -9,7 +9,7 @@ import {
 } from '../src/game/data/avaOrders';
 import { FISH_BANK, FISH_POND, FISH_TANK } from '../src/game/data/fishery';
 import { HOT_FOOD } from '../src/game/data/hotFood';
-import { KITCHEN_LAYOUT } from '../src/game/data/kitchenLayout';
+import { KITCHEN_LAYOUT, KITCHEN_STATIONS } from '../src/game/data/kitchenLayout';
 import { MACHINES } from '../src/game/data/machines';
 import {
   FARM_PRODUCTS,
@@ -65,8 +65,13 @@ describe('compact store layout', () => {
     expect(clearWalk(state, shopSide, kitchenSide, 'manager')).toBe(false);
 
     state.hotFood.purchased = true;
-    expect(canStand(state, KITCHEN_LAYOUT.chefSpot, 'manager')).toBe(true);
-    expect(canStand(state, KITCHEN_LAYOUT.prepBench, 'manager')).toBe(false);
+    for (const { center, chefSpot, playerSpot } of Object.values(KITCHEN_STATIONS)) {
+      expect(canStand(state, chefSpot, 'manager')).toBe(true);
+      expect(canStand(state, playerSpot, 'manager')).toBe(true);
+      expect(canStand(state, center, 'manager')).toBe(false);
+      expect(clearWalk(state, KITCHEN_LAYOUT.playerSpot, playerSpot, 'manager')).toBe(true);
+    }
+    expect(clearWalk(state, KITCHEN_LAYOUT.playerSpot, { x: 1100, y: -110 }, 'manager')).toBe(true);
     expect(canStand(state, { ...kitchenSide, x: KITCHEN_LAYOUT.bounds.left - 15 }, 'manager')).toBe(
       false,
     );

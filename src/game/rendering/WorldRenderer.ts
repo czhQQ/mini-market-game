@@ -21,8 +21,8 @@ import {
 import type { BufferGeometry, Material, Texture } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GAME_CONFIG } from '../data/gameConfig';
-import { HOT_FOOD } from '../data/hotFood';
-import { KITCHEN_LAYOUT } from '../data/kitchenLayout';
+import { HOT_FOOD, HOT_FOOD_MENU } from '../data/hotFood';
+import { KITCHEN_LAYOUT, KITCHEN_STATIONS } from '../data/kitchenLayout';
 import { AVA_DISPLAY, AVA_HANDOFF, avaHandoffUnlocked, avaOrderReady } from '../data/avaOrders';
 import { REGULARS, SHOP_STYLES } from '../data/career';
 import { availableCartCount, hasReturnedCart } from '../data/carts';
@@ -225,8 +225,11 @@ export class WorldRenderer {
   private kitchen?: {
     group: Group;
     counter: ReturnType<typeof createHotFoodCounter>;
-    bench: ReturnType<typeof createKitchenWorkbench>;
-    chef: CharacterModel;
+    stations: Array<{
+      dish: HotFoodDish;
+      bench: ReturnType<typeof createKitchenWorkbench>;
+      chef: ReturnType<typeof createKitchenChef>;
+    }>;
   };
   private shopStyle: ShopStyle = 'classic';
   private readonly shopMaterials = {
@@ -1048,13 +1051,18 @@ export class WorldRenderer {
     this.batchStaticWorld(shell);
     const counter = createHotFoodCounter();
     counter.group.position.copy(toWorld(HOT_FOOD.position));
-    const bench = createKitchenWorkbench();
-    bench.group.position.copy(toWorld(KITCHEN_LAYOUT.prepBench));
-    const chef = createKitchenChef();
-    chef.group.position.copy(toWorld(KITCHEN_LAYOUT.chefSpot));
-    group.add(shell, counter.group, bench.group, chef.group);
+    group.add(shell, counter.group);
+    const stations = HOT_FOOD_MENU.map((dish) => {
+      const station = KITCHEN_STATIONS[dish];
+      const bench = createKitchenWorkbench(dish);
+      bench.group.position.copy(toWorld(station.center));
+      const chef = createKitchenChef(dish);
+      chef.group.position.copy(toWorld(station.chefSpot));
+      group.add(bench.group, chef.group);
+      return { dish, bench, chef };
+    });
     this.scene.add(group);
-    return { group, counter, bench, chef };
+    return { group, counter, stations };
   }
 
   private updateKitchen(state: GameState, time: number): void {
@@ -1067,9 +1075,12 @@ export class WorldRenderer {
     kitchen.group.visible = open;
     if (!open) return;
     kitchen.counter.update(state);
-    kitchen.bench.update(state, time);
-    kitchen.chef.group.visible = state.hotFood.chef.hired;
-    if (kitchen.chef.group.visible) kitchen.chef.animate(time, false);
+    for (const { dish, bench, chef } of kitchen.stations) {
+      const staff = state.hotFood.chefs[dish];
+      const chefWorking = Boolean(staff.job && staff.job.remainingMs > 0);
+      bench.update(time, chefWorking || state.hotFood.manualJob?.dish === dish);
+      chef.update(time, staff.hired, chefWorking);
+    }
   }
 
   private drawTrashBin(): Mesh {

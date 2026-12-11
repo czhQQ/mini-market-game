@@ -301,6 +301,12 @@ export interface KitchenJob {
   remainingMs: number;
 }
 
+export interface KitchenChef {
+  hired: boolean;
+  target: 2 | 4;
+  job: KitchenJob | null;
+}
+
 export interface HotFoodState {
   purchased: boolean;
   stock: Record<HotFoodDish, number>;
@@ -310,7 +316,7 @@ export interface HotFoodState {
   staged: ItemCounts;
   ready: Record<HotFoodDish, number>;
   manualJob: KitchenJob | null;
-  chef: { hired: boolean; dish: HotFoodDish; target: 2 | 4; job: KitchenJob | null };
+  chefs: Record<HotFoodDish, KitchenChef>;
   pantryCorn: number;
   reserveCorn: number;
 }

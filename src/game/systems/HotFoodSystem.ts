@@ -2,12 +2,15 @@ import {
   HOT_FOOD,
   HOT_FOOD_DISHES,
   HOT_FOOD_INGREDIENTS,
+  HOT_FOOD_MENU,
   atHotFoodCounter,
+  canPlateAtHotFood,
   hotFoodBasketCount,
   hotFoodCookMs,
   hotFoodDishUnlocked,
   hotFoodShelfPickup,
   hotFoodShelvedRoom,
+  hotFoodStationAt,
   hotFoodUnlocked,
 } from '../data/hotFood';
 import { productById } from '../data/products';
@@ -53,37 +56,26 @@ export class HotFoodSystem {
     )
       return false;
     this.state.upgrades.grillMachine += 1;
-    this.changed('Kitchen oven upgraded');
+    this.changed('Kitchen skills improved');
     return true;
   }
 
-  hireChef(): boolean {
+  hireChef(dish: HotFoodDish): boolean {
+    const chef = this.state.hotFood.chefs[dish];
     if (
       !atHotFoodCounter(this.state) ||
-      this.state.hotFood.chef.hired ||
+      chef.hired ||
+      !hotFoodDishUnlocked(this.state, dish) ||
       !this.economy.spend(HOT_FOOD.chefCost)
     )
       return false;
-    this.state.hotFood.chef.hired = true;
+    chef.hired = true;
     this.changed('Kitchen chef hired');
     return true;
   }
 
-  setChefDish(dish: HotFoodDish): boolean {
-    const { chef } = this.state.hotFood;
-    if (
-      !atHotFoodCounter(this.state) ||
-      !chef.hired ||
-      chef.dish === dish ||
-      !hotFoodDishUnlocked(this.state, dish)
-    )
-      return false;
-    chef.dish = dish;
-    return true;
-  }
-
-  setChefTarget(target: 2 | 4): boolean {
-    const { chef } = this.state.hotFood;
+  setChefTarget(dish: HotFoodDish, target: 2 | 4): boolean {
+    const chef = this.state.hotFood.chefs[dish];
     if (
       !atHotFoodCounter(this.state) ||
       !chef.hired ||
@@ -124,7 +116,7 @@ export class HotFoodSystem {
 
   stageIngredients(dish: HotFoodDish): number {
     const hotFood = this.state.hotFood;
-    if (!atHotFoodCounter(this.state) || !hotFoodDishUnlocked(this.state, dish)) return 0;
+    if (hotFoodStationAt(this.state) !== dish || !hotFoodDishUnlocked(this.state, dish)) return 0;
     let moved = 0;
     for (const product of HOT_FOOD_DISHES[dish].ingredients) {
       const needed = HOT_FOOD.batchSize - hotFood.staged[product];
@@ -147,7 +139,7 @@ export class HotFoodSystem {
     const hotFood = this.state.hotFood;
     const recipe = HOT_FOOD_DISHES[dish].ingredients;
     if (
-      !atHotFoodCounter(this.state) ||
+      hotFoodStationAt(this.state) !== dish ||
       hotFood.manualJob ||
       hotFood.ready[dish] ||
       !hotFoodDishUnlocked(this.state, dish) ||
@@ -183,38 +175,31 @@ export class HotFoodSystem {
         this.changed('Kitchen batch ready');
       }
     }
-    this.updateChef(deltaMs);
+    for (const dish of HOT_FOOD_MENU) this.updateChef(dish, deltaMs);
   }
 
-  private updateChef(deltaMs: number): void {
+  private updateChef(dish: HotFoodDish, deltaMs: number): void {
     const hotFood = this.state.hotFood;
-    const { chef, stock } = hotFood;
+    const { stock } = hotFood;
+    const chef = hotFood.chefs[dish];
     if (!chef.hired) return;
+    const needed = Math.max(0, chef.target - stock[dish]);
     if (chef.job) {
       const job = chef.job;
       job.remainingMs = Math.max(0, job.remainingMs - deltaMs);
-      if (job.remainingMs) return;
-      const moved = Math.min(
-        job.quantity,
-        hotFoodShelvedRoom(this.state, job.dish),
-        Math.max(0, chef.target - stock[job.dish]),
-      );
-      stock[job.dish] += moved;
+      if (job.remainingMs || !needed) return;
+      const moved = Math.min(job.quantity, hotFoodShelvedRoom(this.state, dish), needed);
+      stock[dish] += moved;
       job.quantity -= moved;
-      if (job.quantity && job.dish !== chef.dish) {
-        hotFood.ready[job.dish] += job.quantity;
-        job.quantity = 0;
-      }
       if (!job.quantity) chef.job = null;
       return;
     }
 
-    const dish = chef.dish;
-    if (!hotFoodDishUnlocked(this.state, dish)) return;
+    if (!needed || !hotFoodDishUnlocked(this.state, dish)) return;
     const recipe = HOT_FOOD_DISHES[dish].ingredients;
     const quantity = Math.min(
       2,
-      chef.target - stock[dish],
+      needed,
       hotFoodShelvedRoom(this.state, dish),
       ...recipe.map((id) => this.state.shelves[id] + (id === 'corn' ? hotFood.pantryCorn : 0)),
     );
@@ -228,7 +213,7 @@ export class HotFoodSystem {
   }
 
   stockDish(dish: HotFoodDish): number {
-    if (!atHotFoodCounter(this.state)) return 0;
+    if (!canPlateAtHotFood(this.state, dish)) return 0;
     const hotFood = this.state.hotFood;
     const moved = Math.min(hotFood.ready[dish], hotFoodShelvedRoom(this.state, dish));
     if (!moved) return 0;

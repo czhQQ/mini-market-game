@@ -111,7 +111,7 @@ function establishStore(marketing: number, speed: number, capacity: number): Gam
       expect(engine.purchaseUpgrade(id as UpgradeId), `purchase ${id}/${level + 1}`).toBe(true);
   }
   engine.state.player = HOT_FOOD.playerSpot;
-  expect(engine.hotFood.hireChef()).toBe(true);
+  expect(engine.hotFood.hireChef('grilledCorn')).toBe(true);
   // The player stays clear of every interaction area. The helpers supply the
   // shelves and the chef draws ingredients from those shelves to cook corn.
   engine.state.player = { x: 105, y: 450 };

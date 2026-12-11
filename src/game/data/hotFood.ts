@@ -1,6 +1,6 @@
 import type { GameState, HotFoodDish, HotFoodState, ProductDefinition, ProductId } from '../types';
 import { GAME_CONFIG } from './gameConfig';
-import { KITCHEN_LAYOUT } from './kitchenLayout';
+import { KITCHEN_LAYOUT, KITCHEN_STATIONS } from './kitchenLayout';
 import { emptyItems, productById } from './products';
 
 export const HOT_FOOD = {
@@ -42,7 +42,10 @@ export function createHotFood(): HotFoodState {
     staged: emptyItems(),
     ready: { grilledCorn: 0, tomatoCheeseToast: 0 },
     manualJob: null,
-    chef: { hired: false, dish: 'grilledCorn', target: 2, job: null },
+    chefs: {
+      grilledCorn: { hired: false, target: 2, job: null },
+      tomatoCheeseToast: { hired: false, target: 2, job: null },
+    },
     pantryCorn: 0,
     reserveCorn: 0,
   };
@@ -62,15 +65,15 @@ export function hotFoodCookMs(state: GameState, dish: HotFoodDish): number {
   );
 }
 
-export function hotFoodChefShortage(state: GameState): ProductId | null {
+export function hotFoodChefShortage(state: GameState, dish: HotFoodDish): ProductId | null {
   return (
-    HOT_FOOD_DISHES[state.hotFood.chef.dish].ingredients.find(
+    HOT_FOOD_DISHES[dish].ingredients.find(
       (id) => state.shelves[id] + (id === 'corn' ? state.hotFood.pantryCorn : 0) === 0,
     ) ?? null
   );
 }
 
-export function atHotFoodCounter(state: GameState): boolean {
+function atHotFoodDisplay(state: GameState): boolean {
   const { x, y } = state.player;
   return (
     state.hotFood.purchased &&
@@ -79,6 +82,24 @@ export function atHotFoodCounter(state: GameState): boolean {
       Math.max(0, Math.abs(y - HOT_FOOD.position.y) - HOT_FOOD.halfDepth),
     ) <= 44
   );
+}
+
+export function hotFoodStationAt(state: GameState): HotFoodDish | null {
+  if (!state.hotFood.purchased) return null;
+  return (
+    HOT_FOOD_MENU.find((dish) => {
+      const { x, y } = KITCHEN_STATIONS[dish].playerSpot;
+      return Math.hypot(state.player.x - x, state.player.y - y) <= 56;
+    }) ?? null
+  );
+}
+
+export function atHotFoodCounter(state: GameState): boolean {
+  return atHotFoodDisplay(state) || hotFoodStationAt(state) !== null;
+}
+
+export function canPlateAtHotFood(state: GameState, dish: HotFoodDish): boolean {
+  return atHotFoodDisplay(state) || hotFoodStationAt(state) === dish;
 }
 
 export function hotFoodBasketCount(state: GameState, product: ProductId): number {

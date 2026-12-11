@@ -32,11 +32,15 @@ export const arabic: Record<string, string> = {
   'Find open kitchen': 'حدّد موقع المطبخ المفتوح',
   'Build open kitchen': 'وسّع المتجر بمطبخ مفتوح',
   'Open kitchen is ready': 'المطبخ المفتوح جاهز',
-  'Upgrade kitchen': 'رقّ المطبخ',
-  'Kitchen level': 'مستوى المطبخ',
-  'Kitchen upgraded': 'رُقّي المطبخ',
-  'Kitchen oven upgraded': 'رُقّي فرن المطبخ',
+  'Improve kitchen skills': 'طوّر مهارات الطهي',
+  'Kitchen skill level': 'مستوى مهارات الطهي',
+  'Kitchen skills improved': 'تطورت مهارات الطهي',
   'Kitchen prep station': 'طاولة التحضير',
+  'Corn worktable': 'طاولة شوي الذرة',
+  'Toast worktable': 'طاولة تحميص الخبز',
+  'Find worktable': 'حدّد موقع الطاولة',
+  'Kitchen team': 'فريق المطبخ',
+  'Chef position open': 'مكان الطاهي شاغر',
   'Kitchen chef hired': 'وصل طاهي المطبخ',
   'Kitchen batch started': 'بدأ طهي الدفعة',
   'Kitchen batch ready': 'الدفعة جاهزة للعرض',
@@ -45,8 +49,8 @@ export const arabic: Record<string, string> = {
     'افتح مزرعة الذرة ووسّع المتجر حتى حديقة الجزر لبناء المطبخ.',
   'Unlock tomato cans, bread, and cheese to cook this dish.':
     'أتِح الطماطم المعلبة والخبز والجبن لتحضير هذا الطبق.',
-  'Cook fresh corn and toast in the kitchen behind the shop.':
-    'اشوِ الذرة وحمّص الخبز في المطبخ خلف المتجر.',
+  'Use separate worktables for corn and toast in the kitchen behind the shop.':
+    'في المطبخ خلف المتجر طاولة لشوي الذرة وأخرى لتحميص الخبز.',
   'Find corn field': 'حدّد موقع حقل الذرة',
   Chef: 'الطاهي',
   'Hire chef': 'وظّف طاهيًا',
@@ -601,8 +605,8 @@ export const arabic: Record<string, string> = {
     'في الإدارة ← الآلات، أعطِ الأولوية للرف للاحتفاظ بالمحاصيل، أو للتصنيع لإنتاج سلع جاهزة، أو أوقف الدفعات الجديدة. يبدأ الوضع السريع بما هو متاح، بينما ينتظر وضع الدفعة الكاملة امتلاء سعة الآلة. تُكمل الآلة دفعتها الحالية قبل التوقف.',
   'Supply tomatoes to the cannery, coffee beans to the grinder, and milk to the dairy kitchen. The accountant audits completed business: 2 XP per tier for every five paid orders, never idle XP.':
     'زوّد المصنع بالطماطم، والمطحنة بحبوب البن، ومعمل الألبان بالحليب. يمنحك المحاسب نقطتي خبرة لكل مستوى عن كل خمسة طلبات مدفوعة، ولا يمنح نقاطًا عند توقف المبيعات.',
-  'Find the open kitchen from Manage → Machines. Bring fresh corn or toast ingredients to cook a batch by hand. Hire a chef to keep a small amount of one dish on display.':
-    'حدّد موقع المطبخ من الإدارة ← الآلات. أحضر ذرة طازجة أو مكونات الخبز المحمّص لتحضير دفعة بنفسك. وظّف طاهيًا لعرض كمية صغيرة من الطبق الذي تختاره.',
+  'Find the open kitchen from Manage → Machines. Bring ingredients to the corn or toast worktable to cook a batch by hand. Each worktable can have its own chef and stock target.':
+    'حدّد موقع المطبخ من الإدارة ← الآلات. أحضر المكونات إلى طاولة الذرة أو الخبز لتحضير دفعة بنفسك. لكل طاولة طاهٍ وكمية عرض مستقلة.',
   'Rush hours, queues and delivery': 'ساعات الذروة والطوابير والتوصيل',
   'Manage → Goals offers optional 90-second rush hours: Gentle (6 orders, 75 XP), Busy (12, 150 XP), and Festival (20, 250 XP). Each difficulty requires enough carts, experience and some shelf stock. New attempts unlock after 60 seconds. Failure costs no money.':
     'يمكنك بدء تحديات ذروة اختيارية مدتها ٩٠ ثانية من الإدارة ← الأهداف. ذروة الحي: ٦ طلبات مقابل ٧٥ نقطة خبرة؛ السوق المزدحم: ١٢ مقابل ١٥٠؛ مهرجان السوق: ٢٠ مقابل ٢٥٠. يتطلب كل تحدٍّ عددًا كافيًا من العربات والخبرة وبعض المخزون. يمكنك المحاولة مجددًا بعد ٦٠ ثانية. لا تخسر مالًا إن لم تنجح.',
